@@ -425,9 +425,11 @@ func productID(_ dev: IOHIDDevice) -> Int {
 /// and runs `body` on the vendor interface instance that accepts requests. The wired mouse
 /// goes first: while it is on the cable the dongle has no radio link and answers "asleep".
 /// The mouse behind the connection is identified here, every time (01/84 on a dongle, the PID on a cable), and put on `Dongle.link`.
+/// `expect`: the mouse PID the caller's data (window, menu) belongs to. Any other mouse answering is refused with
+/// `.mouseChanged` before the body runs, whichever device it is found on (nil: no expectation, as the CLI).
 /// `once`: the body is not safe to repeat (a macro save allocates a new id and rebinds buttons, a delete unbinds):
 /// the first instance that answers device info runs it and its result is final, a failure included.
-func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HIDError>) -> Result<T, HIDError> {
+func withDongle<T>(once: Bool = false, expect: Int? = nil, _ body: (Dongle, String) -> Result<T, HIDError>) -> Result<T, HIDError> {
     let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
     IOHIDManagerSetDeviceMatchingMultiple(manager, pulsarMatching([kIOHIDPrimaryUsagePageKey: 0xFFFF]))
     IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
@@ -464,18 +466,20 @@ func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HID
             }
         }
         d.link = identify(linkPID: productID(dev), reportedPID: pid)
-        if !mayFallThrough(after: failedOn, linkPID: d.link.linkPID, mousePID: d.link.mousePID) { continue }
+        let identity = (linkPID: d.link.linkPID, mousePID: d.link.mousePID)   // the real mouse, before any --pretend-model
+        if !mayFallThrough(after: failedOn, linkPID: identity.linkPID, mousePID: identity.mousePID) { continue }
         if let pm = pretendModel {
             if pretendApplies(to: d.link, pm) { d.link = applyPretend(d.link, pm) }
             else { logLine("--pretend-model \(String(pm, radix: 16)) ignored: the connected mouse is \(d.link.name), not the Xlite v4") }
         }
+        if !mouseExpected(expect, d.link) { return .failure(.mouseChanged) }
         let result = body(d, d.link.name)
         if once { return result }
         // The wired mouse answered device info: its result is final (other instances of the same
         // device are still tried). The dongle would only say "asleep" while the cable is in and
         // would mask errors such as verifyFailed.
         if d.wired, !candidates[(i + 1)...].contains(where: { cablePIDs.contains(productID($0)) }) { return result }
-        if case .failure(let e) = result { lastError = e; failedOn = (d.link.linkPID, d.link.mousePID); continue }
+        if case .failure(let e) = result { lastError = e; failedOn = identity; continue }
         return result
     }
     return .failure(lastError)
@@ -489,6 +493,9 @@ func mayFallThrough(after failed: (linkPID: Int, mousePID: Int)?, linkPID: Int, 
     guard let f = failed else { return true }
     return f.linkPID == linkPID && (mousePID == nil || mousePID == f.mousePID)
 }
+
+/// Is the mouse that answered the one the caller's data belongs to? nil: no expectation.
+func mouseExpected(_ expect: Int?, _ link: Link) -> Bool { expect == nil || expect == link.mousePID }
 
 /// The window's cached settings belong to the connection it last read; another mouse or another connection
 /// (cable, dongle) makes every cached value stale.
@@ -1069,6 +1076,11 @@ func restoreSnapshot(_ d: Dongle, _ s: MouseSnapshot, onlyProfile: UInt8?) -> Re
     switch takeSnapshot(d, onlyProfile: onlyProfile) { case .success(let v): before = v; case .failure(let e): return .failure(e) }
     for (profile, change) in restoreChanges(s, d.link, onlyProfile: onlyProfile, have: before) {
         var c = change
+        // The dongle LED is per profile: written only once the mouse is on the baseline's active profile (else it would
+        // land on another one). Skipped, it shows in the re-read as still differing.
+        if case .dongleLED = change {
+            guard case .success(let ap) = readActiveProfile(d), ap == s.activeProfile else { continue }
+        }
         if case .failure(let e) = retrying(3, { apply(&c, d, profile: profile) }), e == .readOnly || e == .snapshotFailed { return .failure(e) }
     }
     // What still differs is what failed, whatever the writes' own read-backs said.
@@ -1915,6 +1927,20 @@ func modelSelfTest() -> Bool {
     // A baseline with a dongle LED is only fully checked on a connection that reads it.
     check(restoreUnchecked(sx, x2, onlyProfile: nil).count == 1 && restoreUnchecked(sx, x2a, onlyProfile: nil).isEmpty && restoreUnchecked(sx, x2, onlyProfile: 5).isEmpty
           && restoreUnchecked(snapWith(sx) { $0.dongleLED = nil }, x2, onlyProfile: nil).isEmpty, "restore: unchecked dongle LED keeps the baseline (cable or 5402 only)")
+    // The window's edits are bound to the mouse they were made for, and a connection change drops them.
+    do {
+        let m = SettingsModel(queue: DispatchQueue(label: "xmc-selftest"))
+        m.link = x2
+        m.commit("a", profile: 1, delay: 60, .lod(10))
+        m.link = x2a
+        m.commit("b", profile: 1, delay: 60, .lod(20))
+        check(m.pendingMice.compactMap { $0 }.sorted() == [0x3402, 0x3404], "window: a pending edit keeps the PID of the mouse it was made for")
+        m.linkRead(x2a)
+        check(m.pendingMice.count == 2, "window: the same connection keeps pending edits")
+        m.linkRead(x2)
+        check(m.pendingMice.isEmpty, "window: a connection change drops pending edits instead of sending them")
+    }
+    check(mouseExpected(nil, x2) && mouseExpected(0x3402, x2) && !mouseExpected(0x3404, x2) && mouseExpected(0x3401, realXlite), "expected mouse: nil accepts any, another mouse is refused")
     // withDongle falls through only to the same device: a failed body is final for another connection or another mouse.
     check(mayFallThrough(after: nil, linkPID: 0x5403, mousePID: nil) && mayFallThrough(after: (0x5402, 0x3401), linkPID: 0x5402, mousePID: nil)
           && mayFallThrough(after: (0x5402, 0x3401), linkPID: 0x5402, mousePID: 0x3401), "fall-through: nothing failed yet, or another instance of the same device")
@@ -2437,7 +2463,7 @@ final class SettingsModel: ObservableObject {
     var onChanged: () -> Void = {}
     var onColorByCharge: (Bool, Int) -> Void = { _, _ in }   // on, mouse PID
     private var inFlight = 0
-    private var pending: [String: (profile: UInt8, change: Change)] = [:]
+    private var pending: [String: (profile: UInt8, change: Change, mouse: Int?)] = [:]   // mouse: the one on screen when the edit was made
     private var timers: [String: Timer] = [:]
     private var failed: Set<UInt8> = []                // profiles whose write failed: re-read once no edit is waiting
     private var stale: Set<UInt8> = []                 // profiles whose read landed behind an edit: re-read the same way
@@ -2445,6 +2471,7 @@ final class SettingsModel: ObservableObject {
     private var polling = false
     private var monitor: Any?
     private var loaded = false
+    private var keepMouseNotice = false   // the load that follows "a different mouse" must leave its notice on screen
 
     init(queue: DispatchQueue) { self.queue = queue }
 
@@ -2456,6 +2483,11 @@ final class SettingsModel: ObservableObject {
     var viewOnly: Bool { !(link?.canWrite(allowUntested: allowUntested) ?? false) }
     /// Macro writes stay off for every untested mouse, opt-in or not.
     var macrosWritable: Bool { !restoring && link?.trusted == true }
+    /// "A different mouse is connected" goes with the next successful load or write (and with the window opening).
+    func clearMouseNotice(force: Bool = false) {
+        if keepMouseNotice && !force { return }
+        if notice == HIDError.mouseChanged.text { notice = nil }
+    }
     func refreshSnapshotFlag() {
         guard let l = link, l.model?.tested == false else { hasSnapshot = false; return }
         hasSnapshot = baselineSnapshot(mousePID: l.mousePID) != nil
@@ -2469,8 +2501,9 @@ final class SettingsModel: ObservableObject {
         flushPending()
         restoring = true
         inFlight += 1
+        let expected = link?.mousePID
         queue.async(group: hidJobs) {
-            let r = retrying(3) { withDongle(once: true) { d, _ in restoreBaseline(d, onlyProfile: nil) } }
+            let r = retrying(3) { withDongle(once: true, expect: expected) { d, _ in restoreBaseline(d, onlyProfile: nil) } }
             DispatchQueue.main.async {
                 self.inFlight -= 1
                 self.restoring = false
@@ -2506,20 +2539,22 @@ final class SettingsModel: ObservableObject {
 
     // MARK: Loading
 
-    /// Full reload: the active profile and the globals first, other profiles when selected.
-    /// `keepSelected` (Retry): read the profile on screen instead of switching to the active one (once a first
-    /// load worked; before that `selected` is only the default).
     /// The connection of the latest battery read (the menu's): another mouse or cable/dongle than the window's data
-    /// came from means every cached value, the choices and the restore state are the old mouse's: read it all again.
+    /// came from means every cached value, the choices, the restore state and the edits still waiting are the old
+    /// mouse's. They go; an open window reads the new mouse (a closed one does when it opens).
     func linkRead(_ l: Link) {
         let changed = connectionChanged(from: link, to: l)
         link = l
         guard changed else { return }
+        forgetMouse()
         colorByCharge = colorByChargeOn(mousePID: l.mousePID)
         refreshSnapshotFlag()
-        reload()
+        if pollTimer != nil { reload() }
     }
 
+    /// Full reload: the active profile and the globals first, other profiles when selected.
+    /// `keepSelected` (Retry): read the profile on screen instead of switching to the active one (once a first
+    /// load worked; before that `selected` is only the default).
     func reload(keepSelected: Bool = false) {
         let want = keepSelected && loaded ? selected : nil
         flushPending()   // edits still in their pause go first: the load queued below reads what they wrote
@@ -2552,7 +2587,8 @@ final class SettingsModel: ObservableObject {
                 case .success(let (name, a, s, link)):
                     self.error = nil
                     self.mouseName = name
-                    if connectionChanged(from: self.link, to: link) { self.profiles = [:]; self.macrosLoaded = false }   // another mouse: nothing cached is its
+                    if connectionChanged(from: self.link, to: link) { self.forgetMouse(); self.loadMacros() }   // another mouse: nothing cached or waiting is its
+                    if self.keepMouseNotice { self.keepMouseNotice = false } else { self.clearMouseNotice() }
                     self.link = link
                     self.colorByCharge = colorByChargeOn(mousePID: link.mousePID)
                     self.refreshSnapshotFlag()
@@ -2602,11 +2638,12 @@ final class SettingsModel: ObservableObject {
     /// Writes `change` to `profile` after `delay` (later edits of the same key replace it).
     func commit(_ key: String, profile: UInt8, delay: TimeInterval = 0, _ change: Change) {
         timers[key]?.invalidate()
-        guard delay > 0 else { pending[key] = nil; submit(profile, change); return }
-        pending[key] = (profile, change)
+        let mouse = link?.mousePID
+        guard delay > 0 else { pending[key] = nil; submit(profile, change, mouse: mouse); return }
+        pending[key] = (profile, change, mouse)
         timers[key] = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             guard let self, let p = self.pending.removeValue(forKey: key) else { return }
-            self.submit(p.profile, p.change)
+            self.submit(p.profile, p.change, mouse: p.mouse)
         }
     }
 
@@ -2618,27 +2655,47 @@ final class SettingsModel: ObservableObject {
         timers = [:]
         let waiting = pending
         pending = [:]
-        for p in waiting.values { submit(p.profile, p.change) }
+        for p in waiting.values { submit(p.profile, p.change, mouse: p.mouse) }
     }
 
-    private func submit(_ profile: UInt8, _ change: Change) {
+    /// The mouse of each edit still waiting for its pause (what `submit` will expect).
+    var pendingMice: [Int?] { pending.values.map { $0.mouse } }
+
+    /// Edits still waiting belong to the mouse they were made for: when it is gone they are dropped, not sent.
+    private func dropPending() {
+        for t in timers.values { t.invalidate() }
+        timers = [:]
+        pending = [:]
+    }
+
+    /// Another mouse or connection than the window's data came from: nothing cached or half-entered is the new one's.
+    private func forgetMouse() {
+        dropPending()
+        profiles = [:]
+        failed = []
+        stale = []
+        pendingKey = []
+        pendingRun = [:]
+        runCount = [:]
+        stopRecording()
+        macrosLoaded = false
+        macroError = nil
+    }
+
+    private func submit(_ profile: UInt8, _ change: Change, mouse expected: Int?) {
         let isActive = profile == active
-        let expected = link?.mousePID   // the mouse this window's values were read from
         inFlight += 1
         queue.async(group: hidJobs) {
             var c = change   // resolved on the first read, kept for the retries
             var pid = 0
-            let r = retrying(3) { withDongle { d, _ -> Result<Settings, HIDError> in
-                pid = d.link.mousePID
-                // Another mouse answers than the one on screen (swapped since the last read): its edit is not written.
-                if let e = expected, e != pid { return .failure(.mouseChanged) }
-                return apply(&c, d, profile: profile)
-            } }
+            // Another mouse answers than the one the edit was made for (swapped since): not written (`.mouseChanged`).
+            let r = retrying(3) { withDongle(expect: expected) { d, _ in pid = d.link.mousePID; return apply(&c, d, profile: profile) } }
             if case .success = r { rememberBrightness(change, profile: profile, global: isActive, mousePID: pid) }
             DispatchQueue.main.async {
                 self.inFlight -= 1
                 switch r {
                 case .success(let s):
+                    self.clearMouseNotice()
                     if self.failed.isEmpty { self.error = nil }   // keep an earlier failure on screen until it is re-read
                     if change.isActiveProfile {
                         self.active = s.profile
@@ -2655,8 +2712,8 @@ final class SettingsModel: ObservableObject {
                     }
                 case .failure(.mouseChanged):
                     self.notice = HIDError.mouseChanged.text
-                    self.stale = []
-                    self.failed = []
+                    self.keepMouseNotice = true   // the reload below must not clear it at once
+                    self.forgetMouse()
                     self.reload()
                 case .failure(let e):
                     self.error = e.text
@@ -2817,9 +2874,10 @@ final class SettingsModel: ObservableObject {
         macroBusy = true
         macroNotice = nil
         let existing = nameCheckMacros(editing: macro.id)
+        let expected = link?.mousePID
         queue.async(group: hidJobs) {
             var fresh: [Macro]?
-            let r = withDongle(once: true) { d, _ -> Result<MacroSaved, HIDError> in
+            let r = withDongle(once: true, expect: expected) { d, _ -> Result<MacroSaved, HIDError> in
                 let saved = saveMacroOnMouse(d, macro, existing: existing, progress: { p in DispatchQueue.main.async { progress(p) } })
                 if case .success(let l) = listMacros(d) { fresh = l }
                 return saved
@@ -2854,9 +2912,10 @@ final class SettingsModel: ObservableObject {
         flushPending()
         macroBusy = true
         macroNotice = nil
+        let expected = link?.mousePID
         queue.async(group: hidJobs) {
             var fresh: [Macro]?
-            let r = withDongle(once: true) { d, _ -> Result<Void, HIDError> in
+            let r = withDongle(once: true, expect: expected) { d, _ -> Result<Void, HIDError> in
                 let res = deleteMacroOnMouse(d, id: id)
                 if case .success(let l) = listMacros(d) { fresh = l }
                 return res
@@ -3884,6 +3943,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
         retitle()
         if !open {
+            model.clearMouseNotice(force: true)
             model.reload()
             model.startPolling()
         }
@@ -4054,7 +4114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var ledState: Settings?   // last known settings, kept for the wake-time brightness write
     private var paintedState: Settings?   // settings as of the last charge colour check with the LED on (its stage count)
     private var refreshAgain = false  // a full refresh was asked for while another HID job ran
-    private var queuedChange: Change? // a menu pick made while a refresh ran (the last one wins)
+    private var queuedChange: (change: Change, mouse: Int?)? // a menu pick made while a refresh ran (the last one wins)
     // A failed menu pick, shown at the top of the menu (no modal alert: one run from a main-queue block would keep
     // the queue from draining, and quit waits on it). Cleared by a successful pick, or by a successful refresh once
     // the menu has shown it (the refresh right after the failure must not hide it unseen).
@@ -4425,7 +4485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.busy = false
                 defer {
                     // A queued pick first; its run ends with a full refresh, which stands in for a queued one.
-                    if let c = self.queuedChange { self.queuedChange = nil; self.refreshAgain = false; self.run(c) }
+                    if let q = self.queuedChange { self.queuedChange = nil; self.refreshAgain = false; self.run(q.change, mouse: q.mouse) }
                     else if self.refreshAgain { self.refreshAgain = false; self.refresh(quick: false) }
                 }
                 switch result {
@@ -4602,7 +4662,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func pick(_ sender: NSMenuItem) {
         guard let box = sender.representedObject as? ChangeBox else { return }
-        run(box.change)
+        run(box.change, mouse: battery?.link.mousePID)
     }
 
     @objc private func customDPI() {
@@ -4620,7 +4680,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn,
               let v = Int(field.stringValue.trimmingCharacters(in: .whitespaces)), (dpiMin...maxDPI).contains(v) else { return }
-        run(.dpi(clampDPI(v, max: maxDPI, step: step)))
+        run(.dpi(clampDPI(v, max: maxDPI, step: step)), mouse: battery?.link.mousePID)
     }
 
     private func setColorByCharge(_ on: Bool, mousePID: Int) {
@@ -4656,9 +4716,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh(quick: false)
     }
 
-    private func run(_ change: Change) {
+    /// `mouse`: the mouse the menu showed when the pick was made; another mouse answering refuses the write.
+    private func run(_ change: Change, mouse: Int?) {
         // A pick made while a refresh runs (the menu opened just before it started): applied after it, not dropped.
-        guard !busy else { queuedChange = change; return }
+        guard !busy else { queuedChange = (change, mouse); return }
         busy = true
         // Window edits still waiting for their pause (their timers do not fire while the menu is open) were made
         // before this pick: queue them first, or a later timer would write an older DPI table over the pick.
@@ -4666,7 +4727,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         queue.async(group: hidJobs) {
             var c = change
             var pid = 0
-            let result = retrying(3) { withDongle { d, _ in pid = d.link.mousePID; return apply(&c, d) } }
+            let result = retrying(3) { withDongle(expect: mouse) { d, _ in pid = d.link.mousePID; return apply(&c, d) } }
             // Keyed by the profile apply() wrote (the mouse's active one), not the cached one, which the profile
             // button may have made stale.
             if case .success(let s) = result { rememberBrightness(change, profile: s.profile, global: true, mousePID: pid) }

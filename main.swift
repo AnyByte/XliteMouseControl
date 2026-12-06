@@ -2727,10 +2727,15 @@ struct SettingsView: View {
                 topBar
                 if let e = m.error { banner(e) }
                 if m.loadedOK, let l = m.link, !m.canWrite {
-                    infoBanner(l.model.map { L("Изменение настроек \($0.name) пока экспериментальное: его можно включить переключателем внизу окна",
-                                              "Changing settings on \($0.name) is experimental: turn it on with the switch at the bottom of the window") }
-                               ?? L("Модель мыши не распознана, настройки только для просмотра", "Unknown mouse model, settings are view-only"))
+                    if let model = l.model {
+                        infoBanner(L("\(model.name) ещё не проверялась с этим приложением, поэтому настройки только для просмотра. Fusion использует те же команды, но изменение всё равно может пойти не так; приложение сначала сохранит текущие настройки, чтобы их можно было вернуть.",
+                                     "\(model.name) has not been tested with this app yet, so its settings are view-only. Fusion uses the same commands, but a change could still go wrong; the app saves your current settings first so you can restore them."),
+                                 button: (L("Понимаю риски, разрешить изменения", "I understand the risks, allow changes"), { m.allowUntested = true }))
+                    } else {
+                        infoBanner(L("Модель мыши не распознана, настройки только для просмотра", "Unknown mouse model, settings are view-only"))
+                    }
                 }
+                if let n = m.notice { infoBanner(n) }
                 if m.loadedOK, let s = m.current {
                     HStack(alignment: .top, spacing: 16) {
                         buttonsCard(s).frame(minWidth: 330, maxWidth: .infinity)
@@ -2739,7 +2744,6 @@ struct SettingsView: View {
                     }
                     .disabled(!m.canWrite)
                     ledStrip(s).disabled(!m.canWrite)
-                    untestedFooter
                 } else if m.loading {
                     ProgressView().padding(40)
                 }
@@ -2773,6 +2777,18 @@ struct SettingsView: View {
                 Button(L("Сделать активным", "Make active")) { m.makeActive() }
                     .modifier(GlassButton(prominent: true))
                     .disabled(!m.canWrite)
+            }
+            if m.link?.model?.tested == false && m.hasSnapshot {
+                Button(L("Вернуть сохранённые настройки", "Restore saved settings")) {
+                    m.notice = nil
+                    m.restore { failed, err in
+                        if let err { m.notice = err.text }
+                        else if let f = failed, !f.isEmpty { m.notice = L("Не вернулось: ", "Not restored: ") + f.joined(separator: ", ") }
+                        else { m.notice = L("Настройки восстановлены", "Settings restored") }
+                    }
+                }
+                .modifier(GlassButton())
+                .disabled(!m.canWrite)
             }
             Button { m.stopRecording(); showMacros = true } label: { Label(L("Макросы…", "Macros…"), systemImage: "list.bullet.rectangle") }
                 .modifier(GlassButton())
@@ -2810,39 +2826,16 @@ struct SettingsView: View {
     }
 
     /// A remark in the banner's look, with no Retry: the mouse answered, the window is just view-only.
-    private func infoBanner(_ text: String) -> some View {
+    private func infoBanner(_ text: String, button: (title: String, action: () -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle.fill").foregroundColor(.yellow)
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
             Spacer()
+            if let button { Button(button.title, action: button.action).modifier(GlassButton()) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(PanelBackground(radius: 16))
-    }
-
-    /// Opt-in for untested mice and the way back to what the app saved before its first change.
-    @ViewBuilder private var untestedFooter: some View {
-        if m.link?.model?.tested == false || m.allowUntested {
-            HStack(spacing: 12) {
-                Toggle(L("Разрешить менять настройки непроверенных мышей", "Allow changing settings on untested mice"), isOn: $m.allowUntested)
-                Spacer()
-                if let n = m.notice { Text(n).font(.callout).foregroundColor(.secondary).lineLimit(2) }
-                if m.link?.model?.tested == false && m.hasSnapshot {
-                    Button(L("Вернуть сохранённые настройки", "Restore saved settings")) {
-                        m.notice = nil
-                        m.restore { failed, err in
-                            if let err { m.notice = err.text }
-                            else if let f = failed, !f.isEmpty { m.notice = L("Не вернулось: ", "Not restored: ") + f.joined(separator: ", ") }
-                            else { m.notice = L("Настройки восстановлены", "Settings restored") }
-                        }
-                    }
-                    .modifier(GlassButton())
-                    .disabled(!m.canWrite)
-                }
-            }
-            .padding(.horizontal, 4)
-        }
     }
 
     private func banner(_ text: String) -> some View {

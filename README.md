@@ -26,8 +26,10 @@ charge next to a mouse icon and lets you change the mouse settings without the v
 > [!IMPORTANT]
 > Only the **Pulsar Xlite v4 Wireless** (on the 1K dongle or its cable) is tested. The other ten models use the same
 > commands as Fusion but are **experimental**: the app shows them read-only until you press "I understand the risks,
-> allow changes" in the settings window banner. Before the first change it saves your current settings, and
-> "Restore saved settings" in the top bar puts them back. Macros stay view-only on those mice.
+> allow changes" in the settings window banner. Before the first change it saves your current settings (once per mouse,
+> the first copy is kept), and "Restore saved settings" in the top bar puts back whatever differs from it, checks the
+> result and then drops the copy. Macros stay view-only on those mice. Their LED brightness and colour-by-charge choices
+> are remembered per mouse and are never applied automatically until you set them for that mouse.
 
 | Model | Cable | Dongles | Status |
 |---|---|---|---|
@@ -131,8 +133,8 @@ Keys for `--set`: `dpi`, `polling` (125-1000 Hz; 2000, 4000 and 8000 Hz on the 8
 `debounce`, `sleep`, `low_power`, `led`, `led_brightness`, `led_charge`, `active_profile`,
 `dongle_led` (`1` connection status, `2` battery warning only; 5403 dongle), `steps` (`active:dpi,dpi,...`) and `button` (`id,type,a1,a2` in hex; type 04, run a macro N times, adds the count: `id,04,lo,hi,count`). Add `--profile N` to
 write per-profile settings (buttons, DPI steps, lift-off, LED) to another profile;
-`--profiles` dumps all profiles. `--restore [--profile N]` writes the latest saved snapshot of the connected
-mouse back, `--diagnostics` prints the report for an issue, and `--model-selftest` checks the model table and the write gate.
+`--profiles` dumps all profiles. `--restore [--profile N]` writes back what differs from the saved baseline of the connected
+mouse (the first snapshot taken before its first change; a full restore that checks out deletes it), `--diagnostics` prints the report for an issue, and `--model-selftest` checks the model table and the write gate.
 
 ## 🚀 Releases
 

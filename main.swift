@@ -3,8 +3,8 @@
 // X2A V3 3404, X3 3409, X3 LHD 3410, Feinmann F01 3413, and the wired-only Xlite V3 1401, X2 V2 1402, X2H 1403,
 // X2A 1404 (no battery). Dongles: 5402 (1K), 5403 (8K, status LED), 5404 (8K, no LED). Pulsar's v1.32 line
 // (CrazyLight, signature, collab) is never opened. Trust: the Xlite v4 is writable; every other model is read-only
-// until the user's opt-in (defaults key allowUntestedMice, set by the banner button), with a snapshot before the first
-// write and a restore (`writeVerdict` is the single gate, tested by --model-selftest).
+// until the user's opt-in (defaults key allowUntestedMice, set by the banner button), with one baseline snapshot per mouse
+// before its first write and a verified restore of what differs (`writeVerdict` is the single gate, tested by --model-selftest).
 // The icon is shown only while the mouse answers (it sleeps after its idle timer).
 //
 // Protocol: Fusion2/Sonix 64-byte feature reports (no report ID) on the vendor interface
@@ -16,10 +16,10 @@
 //
 // CLI for checks: --once (battery), --settings (dump), --profiles (all profiles), --set key=value
 // [--profile N] (write + verify; polling 125-8000, dongle_led=1|2), --macros (dump), --diagnostics (report for an issue),
-// --restore [--profile N] (write the latest snapshot back), --macro-selftest, --model-selftest, --macro-bind-test,
+// --restore [--profile N] (write back what differs from the baseline snapshot), --macro-selftest, --model-selftest, --macro-bind-test,
 // --macro-test-write [--slow], --settings-window (open the settings window at launch), --macros-sheet (with it: open the
-// macros sheet), and the test aid --pretend-model <hex PID> (the connected mouse reports as another table model; writes
-// whose encoding differs from the Xlite's are refused).
+// macros sheet), and the test aid --pretend-model <hex PID> (the Xlite v4 reports as another table model, no other mouse
+// does; writes whose encoding differs from the Xlite's are refused).
 
 import Cocoa
 import SwiftUI
@@ -140,9 +140,23 @@ func encodeLOD(_ tenths: UInt8, _ kind: LiftOffKind) -> [UInt8]? {
 /// Lift-off in tenths of a mm from a whole 07/82 reply (mode [7], value [8]); nil = a layout we do not know.
 func decodeLOD(_ reply: [UInt8], _ kind: LiftOffKind) -> UInt8? {
     switch kind {
-    case .tenths: return reply[7] == 2 ? reply[8] : 10   // other modes: treat as 1 mm, like upstream
+    case .tenths: return reply[7] == 2 ? reply[8] : nil   // another mode is not a value we wrote: unknown, never taken for 1 mm
     case .mm: return reply[7] == 0 ? 10 : reply[7] == 1 ? 20 : nil
     }
+}
+/// Whether a lift-off reply (bytes [7], [8]) says `tenths` was taken. On a tenths mouse the reply must be the very bytes
+/// written (`encodeLOD`): a failed write leaves another mode in it, which decodes to nothing, never to 1 mm.
+func lodVerified(raw: [UInt8], wrote tenths: UInt8, _ kind: LiftOffKind) -> Bool {
+    guard raw.count == 2, let enc = encodeLOD(tenths, kind) else { return false }
+    switch kind {
+    case .tenths: return raw == enc
+    case .mm: return decodeLOD([UInt8](repeating: 0, count: 7) + raw, kind) == tenths
+    }
+}
+/// Debounce times (ms) to offer: the Xlite's 0-20, but only Fusion's 0-15 on a mouse not tested (the gate refuses more).
+func debounceChoices(_ link: Link?) -> [Int] {
+    let all = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]
+    return link?.trusted == true ? all : all.filter { $0 <= 15 }
 }
 func liftOffChoices(_ kind: LiftOffKind) -> [UInt8] { kind == .tenths ? [7, 10, 20] : [10, 20] }
 
@@ -161,6 +175,8 @@ struct Link: Equatable {
     let mousePID: Int
     let model: MouseModel?
     let dongle: DongleKind?
+    /// Set only under the `--pretend-model` test aid: what the connected mouse really is (the Xlite v4); `model` is the pretended one.
+    var realModel: MouseModel? = nil
 
     var wired: Bool { dongle == nil }
     var name: String { model?.name ?? L("Pulsar (неизвестная модель)", "Pulsar (unknown model)") }
@@ -194,6 +210,17 @@ let pretendModel: Int? = {
     return pid
 }()
 
+/// The pretend only ever applies to the Xlite v4 (real PID 0x3401), the one mouse the encodings are known on: any other
+/// mouse that answers keeps its real identity, so the pretend can never lift the gate for an untested or unknown mouse.
+func pretendApplies(to link: Link, _ pretend: Int?) -> Bool {
+    guard let pm = pretend, mouseModel(pid: pm) != nil else { return false }
+    return link.mousePID == 0x3401 && link.model?.pid == 0x3401
+}
+func applyPretend(_ link: Link, _ pretend: Int?) -> Link {
+    guard pretendApplies(to: link, pretend), let pm = pretend else { return link }
+    return Link(linkPID: link.linkPID, mousePID: pm, model: mouseModel(pid: pm), dongle: link.dongle, realModel: link.model)
+}
+
 // MARK: - Trust gate
 
 /// The registers (`category << 8 | register`) the app may write: Pulsar Fusion 1.0.5.4's write frames, minus the
@@ -205,11 +232,11 @@ let confirmedWrites: Set<UInt16> = [0x0109, 0x0206, 0x0303, 0x0304, 0x0401, 0x04
 func allowUntestedMice() -> Bool { UserDefaults.standard.bool(forKey: "allowUntestedMice") }
 
 /// Whether a request frame may be sent over `link`: nil = send. The one gate every write passes (`Dongle.transact`).
-/// `pretending` (the `--pretend-model` test aid): the real mouse is the Xlite v4, so nothing may be written whose
-/// encoding differs from the Xlite's (another lift-off kind, DPI range or button set).
-func writeVerdict(_ frame: [UInt8], _ link: Link, allowUntested: Bool, pretending: Int? = pretendModel) -> HIDError? {
+/// A pretended link (`Link.realModel`, the `--pretend-model` test aid): the real mouse is the Xlite v4, so nothing may
+/// be written whose encoding differs from the Xlite's (another lift-off kind, DPI range or button set).
+func writeVerdict(_ frame: [UInt8], _ link: Link, allowUntested: Bool) -> HIDError? {
     guard frame.count >= 9, frame[2] & 0x80 == 0 else { return nil }   // reads always pass
-    if let pm = pretending, let fake = mouseModel(pid: pm), let real = mouseModel(pid: 0x3401),
+    if let real = link.realModel, let fake = link.model,
        fake.liftOff != real.liftOff || fake.dpiMax != real.dpiMax || fake.buttonIDs != real.buttonIDs { return .notSupported }
     let reg = UInt16(frame[1]) << 8 | UInt16(frame[2])
     guard confirmedWrites.contains(reg) else { return .notSupported }
@@ -229,9 +256,6 @@ func writeVerdict(_ frame: [UInt8], _ link: Link, allowUntested: Bool, pretendin
     if frame[1] == 0x06 { return .readOnly }                       // macros stay view-only on untested mice
     return allowUntested ? nil : .readOnly
 }
-
-/// Mouse PIDs snapshotted in this process (see `Dongle.write`).
-var snapshotTaken: Set<Int> = []
 
 enum HIDError: Error, Equatable {
     case noDongle, writeFailed, asleep, noAnswer, verifyFailed, badValue, macroTooLong, allocateRefused
@@ -373,13 +397,9 @@ final class Dongle {
     func write(_ cat: UInt8, _ reg: UInt8, _ sub: UInt8, profile: UInt8 = 0, _ payload: [UInt8]) -> Result<[UInt8], HIDError> {
         let f = Dongle.frame(cat, reg, sub, profile: profile, payload: payload)
         if let verdict = writeVerdict(f, link, allowUntested: allowUntestedMice()) { return .failure(verdict) }
-        // The first write to an untested mouse in this process: back up everything we can read first.
-        if let model = link.model, !model.tested, !snapshotTaken.contains(link.mousePID) {
-            snapshotTaken.insert(link.mousePID)
-            guard case .success(let snap) = takeSnapshot(self), saveSnapshot(snap) != nil else {
-                snapshotTaken.remove(link.mousePID)
-                return .failure(.snapshotFailed)
-            }
+        // The first write to an untested mouse that has no baseline yet (any process): back up everything we can read first.
+        if let model = link.model, !model.tested, baselineSnapshot(mousePID: link.mousePID) == nil {
+            guard case .success(let snap) = takeSnapshot(self), saveSnapshot(snap) != nil else { return .failure(.snapshotFailed) }
         }
         return transact(f)
     }
@@ -438,7 +458,10 @@ func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HID
             }
         }
         d.link = identify(linkPID: productID(dev), reportedPID: pid)
-        if let pm = pretendModel { d.link = Link(linkPID: d.link.linkPID, mousePID: pm, model: mouseModel(pid: pm), dongle: d.link.dongle) }
+        if let pm = pretendModel {
+            if pretendApplies(to: d.link, pm) { d.link = applyPretend(d.link, pm) }
+            else { logLine("--pretend-model \(String(pm, radix: 16)) ignored: the connected mouse is \(d.link.name), not the Xlite v4") }
+        }
         let result = body(d, d.link.name)
         if once { return result }
         // The wired mouse answered device info: its result is final (other instances of the same
@@ -825,7 +848,7 @@ func apply(_ change: inout Change, _ d: Dongle, profile: UInt8? = nil) -> Result
     case .button(let id, let b): ok = back.buttons[id] == b && (b.type != 4 || back.buttons[id]?.a3 == b.a3)
     case .dpi(let v): ok = back.activeDPI == v && !back.activeOutOfRange
     case .polling(let c): ok = back.polling == c
-    case .lod(let t): ok = back.lodTenths == t
+    case .lod(let t): ok = lodVerified(raw: back.lodRaw, wrote: t, d.link.liftOff)
     case .angleSnap(let b): ok = back.angleSnap == b
     case .ripple(let b): ok = back.ripple == b
     case .motionSync(let b): ok = back.motionSync == b
@@ -891,13 +914,14 @@ func snapshotDir() -> URL {
 }
 
 /// Reads everything the app can change on this mouse (reads only): the global registers and every profile it reports.
-func takeSnapshot(_ d: Dongle) -> Result<MouseSnapshot, HIDError> {
+/// `onlyProfile`: that profile alone (a restore of one profile reads no more than it writes).
+func takeSnapshot(_ d: Dongle, onlyProfile: UInt8? = nil) -> Result<MouseSnapshot, HIDError> {
     do {
         let active = try readActiveProfile(d).get()
         let count = try readProfileCount(d).get()
         var global: Settings?
         var profiles: [SnapshotProfile] = []
-        for n in 1...count {
+        for n in 1...count where onlyProfile == nil || UInt8(n) == onlyProfile {
             let s = try readSettings(d, profile: UInt8(n), buttons: true).get()
             if global == nil || UInt8(n) == active { global = s }
             var colors: [[UInt8]] = []
@@ -938,57 +962,100 @@ func saveSnapshot(_ s: MouseSnapshot, in dir: URL = snapshotDir()) -> URL? {
     }
 }
 
-/// The newest snapshot of this mouse PID; unreadable files and other mice's are skipped.
-func latestSnapshot(mousePID: Int, in dir: URL = snapshotDir()) -> MouseSnapshot? {
+/// The baseline of this mouse PID: the oldest snapshot on disk, taken before the first change ever made to it (by
+/// any process) and kept until a full restore verified. Unreadable files and other mice's are skipped.
+func baselineSnapshot(mousePID: Int, in dir: URL = snapshotDir()) -> MouseSnapshot? {
+    baselineFiles(mousePID: mousePID, in: dir).min { $0.snap.date < $1.snap.date }?.snap
+}
+private func baselineFiles(mousePID: Int, in dir: URL) -> [(url: URL, snap: MouseSnapshot)] {
     let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-    return files.filter { $0.pathExtension == "json" }
-        .compactMap { try? snapshotDecoder().decode(MouseSnapshot.self, from: Data(contentsOf: $0)) }
-        .filter { $0.mousePID == mousePID }
-        .max { $0.date < $1.date }
+    return files.filter { $0.pathExtension == "json" }.compactMap { url in
+        guard let snap = try? snapshotDecoder().decode(MouseSnapshot.self, from: Data(contentsOf: url)), snap.mousePID == mousePID else { return nil }
+        return (url, snap)
+    }
+}
+/// A verified full restore ends the session: the next experimental change takes a fresh baseline.
+func deleteBaseline(mousePID: Int, in dir: URL = snapshotDir()) {
+    for f in baselineFiles(mousePID: mousePID, in: dir) { try? FileManager.default.removeItem(at: f.url) }
 }
 
-/// What a restore writes, in order: per profile (only `onlyProfile` if set) steps, lift-off, LED, stage colours and
-/// the buttons this mouse has (01/02 are never writable); then the global registers and the active profile last.
-func restoreChanges(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?) -> [(profile: UInt8?, change: Change)] {
+/// What differs between `want` (the baseline) and `have` (the mouse now), as the changes a restore writes, in order:
+/// per profile (only `onlyProfile` if set) steps, lift-off, LED, stage colours and the buttons this mouse has (01/02
+/// are never writable); then the global registers and the active profile last. Only what differs is listed;
+/// `have` nil lists everything (a profile missing in `have` too).
+func restoreChanges(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?, have: MouseSnapshot? = nil) -> [(profile: UInt8?, change: Change)] {
     var out: [(profile: UInt8?, change: Change)] = []
     for p in s.profiles where onlyProfile == nil || p.profile == onlyProfile {
         let n: UInt8? = p.profile
-        if !p.steps.isEmpty { out.append((n, .dpiSteps(active: p.active, values: p.steps, ys: p.stepsY.count == p.steps.count ? p.stepsY : p.steps))) }
-        if p.lodTenths != 0 { out.append((n, .lod(p.lodTenths))) }
-        out.append((n, .ledEffect(p.ledEffect)))
-        out.append((n, .ledBrightness(p.ledBrightness)))
-        if !p.stageColors.isEmpty { out.append((n, .stageColors(p.stageColors))) }
+        let cur = have?.profiles.first { $0.profile == p.profile }
+        func differs<T: Equatable>(_ kp: KeyPath<SnapshotProfile, T>) -> Bool { cur == nil || cur![keyPath: kp] != p[keyPath: kp] }
+        if !p.steps.isEmpty, differs(\.steps) || differs(\.stepsY) || differs(\.active) {
+            out.append((n, .dpiSteps(active: p.active, values: p.steps, ys: p.stepsY.count == p.steps.count ? p.stepsY : p.steps)))
+        }
+        if p.lodTenths != 0, differs(\.lodTenths) { out.append((n, .lod(p.lodTenths))) }
+        if differs(\.ledEffect) { out.append((n, .ledEffect(p.ledEffect))) }
+        if differs(\.ledBrightness) { out.append((n, .ledBrightness(p.ledBrightness))) }
+        if !p.stageColors.isEmpty, differs(\.stageColors) { out.append((n, .stageColors(p.stageColors))) }
         for id in link.buttonIDs where id != 0x01 && id != 0x02 {
-            if let b = p.buttons[String(format: "%02x", id)], b.count == 4 { out.append((n, .button(id, ButtonBinding(type: b[0], a1: b[1], a2: b[2], a3: b[3])))) }
+            let key = String(format: "%02x", id)
+            guard let b = p.buttons[key], b.count == 4 else { continue }
+            let binding = ButtonBinding(type: b[0], a1: b[1], a2: b[2], a3: b[3])
+            if let c = cur?.buttons[key], c.count == 4, c[0] == b[0], c[1] == b[1], c[2] == b[2], b[0] != 4 || c[3] == b[3] { continue }
+            out.append((n, .button(id, binding)))
         }
     }
     guard onlyProfile == nil else { return out }
-    out.append((nil, .polling(s.polling)))
-    out.append((nil, .angleSnap(s.angleSnap)))
-    out.append((nil, .ripple(s.ripple)))
-    out.append((nil, .motionSync(s.motionSync)))
-    out.append((nil, .debounce(s.debounce)))
-    if link.hasBattery, let sl = s.sleepSeconds { out.append((nil, .sleep(sl))) }
-    if link.hasBattery, let lp = s.lowPower { out.append((nil, .lowPower(lp))) }
-    if link.dongle == .k8LED, let led = s.dongleLED { out.append((nil, .dongleLED(led))) }
-    out.append((nil, .activeProfile(s.activeProfile)))
+    func global<T: Equatable>(_ kp: KeyPath<MouseSnapshot, T>) -> Bool { have == nil || have![keyPath: kp] != s[keyPath: kp] }
+    if global(\.polling) { out.append((nil, .polling(s.polling))) }
+    if global(\.angleSnap) { out.append((nil, .angleSnap(s.angleSnap))) }
+    if global(\.ripple) { out.append((nil, .ripple(s.ripple))) }
+    if global(\.motionSync) { out.append((nil, .motionSync(s.motionSync))) }
+    if global(\.debounce) { out.append((nil, .debounce(s.debounce))) }
+    if link.hasBattery, let sl = s.sleepSeconds, global(\.sleepSeconds) { out.append((nil, .sleep(sl))) }
+    if link.hasBattery, let lp = s.lowPower, global(\.lowPower) { out.append((nil, .lowPower(lp))) }
+    if link.dongle == .k8LED, let led = s.dongleLED, global(\.dongleLED) { out.append((nil, .dongleLED(led))) }
+    if global(\.activeProfile) { out.append((nil, .activeProfile(s.activeProfile))) }
     return out
 }
 
-/// Writes a snapshot back, each change read back by `apply`. Returns the labels of the changes that failed
-/// (empty = everything restored). A restore never takes a snapshot of its own.
+/// Labels of the items that differ ("profile 5: lift-off", "polling"), without repeats, in order.
+func restoreLabels(_ changes: [(profile: UInt8?, change: Change)]) -> [String] {
+    var seen = Set<String>()
+    return changes.compactMap { c in
+        let l = c.profile.map { "profile \($0): \(c.change.label)" } ?? c.change.label
+        return seen.insert(l).inserted ? l : nil
+    }
+}
+
+/// Puts the mouse back to the baseline `s`: reads the mouse, writes only what differs (each write read back by
+/// `apply`), then reads everything once more. Returns the items that still differ (empty = everything restored and
+/// verified). A restore never takes a snapshot of its own (the baseline exists).
 func restoreSnapshot(_ d: Dongle, _ s: MouseSnapshot, onlyProfile: UInt8?) -> Result<[String], HIDError> {
     guard s.mousePID == d.link.mousePID else { return .failure(.badValue) }
-    snapshotTaken.insert(s.mousePID)
-    var failed: [String] = []
-    for (profile, change) in restoreChanges(s, d.link, onlyProfile: onlyProfile) {
+    let before: MouseSnapshot
+    switch takeSnapshot(d, onlyProfile: onlyProfile) { case .success(let v): before = v; case .failure(let e): return .failure(e) }
+    for (profile, change) in restoreChanges(s, d.link, onlyProfile: onlyProfile, have: before) {
         var c = change
-        if case .failure(let e) = retrying(3, { apply(&c, d, profile: profile) }) {
-            if e == .readOnly || e == .snapshotFailed { return .failure(e) }
-            failed.append(profile.map { "profile \($0): \(change.label)" } ?? change.label)
-        }
+        if case .failure(let e) = retrying(3, { apply(&c, d, profile: profile) }), e == .readOnly || e == .snapshotFailed { return .failure(e) }
     }
-    return .success(failed)
+    // What still differs is what failed, whatever the writes' own read-backs said.
+    switch takeSnapshot(d, onlyProfile: onlyProfile) {
+    case .success(let after): return .success(restoreLabels(restoreChanges(s, d.link, onlyProfile: onlyProfile, have: after)))
+    case .failure(let e): return .failure(e)
+    }
+}
+
+/// The restore both the CLI and the window run: the baseline of the connected mouse written back. nil = no baseline.
+/// A full restore that verified deletes the baseline (the next experimental session takes a fresh one) and forgets the
+/// LED choices remembered for this mouse; a single profile keeps it, the other profiles are not checked.
+func restoreBaseline(_ d: Dongle, onlyProfile: UInt8?, in dir: URL = snapshotDir()) -> Result<[String]?, HIDError> {
+    guard let base = baselineSnapshot(mousePID: d.link.mousePID, in: dir) else { return .success(nil) }
+    let left = restoreSnapshot(d, base, onlyProfile: onlyProfile)
+    if case .success(let items) = left {
+        forgetLED(profiles: base.profiles.map { $0.profile }.filter { onlyProfile == nil || $0 == onlyProfile }, mousePID: base.mousePID)
+        if items.isEmpty && onlyProfile == nil { deleteBaseline(mousePID: base.mousePID, in: dir) }
+    }
+    return left.map { Optional($0) }
 }
 
 // MARK: - Macros
@@ -1373,6 +1440,7 @@ private func writeMacroID(_ d: Dongle, id: UInt16, data: [UInt8], name: String, 
 /// buttons back and deletes the new id. `existing` is the caller's list, used for the name check only: the
 /// ids in use and the bindings are read from the mouse here (Fusion may have changed them). `progress` gets 0...1.
 func saveMacro(_ d: Dongle, _ m: Macro, existing: [Macro], progress: ((Double) -> Void)? = nil) -> Result<MacroSaved, HIDError> {
+    guard d.link.trusted else { return .failure(.readOnly) }   // macros stay view-only on untested mice: no half-done save
     let others = macroNameOthers(existing, editing: m.id)
     guard macroProblem(name: m.name, events: m.events, others: others) == nil else { return .failure(.badValue) }
     // Read errors keep their text ("asleep" tells the user to wake the mouse); nothing is written yet. A reply
@@ -1444,6 +1512,7 @@ func macroRefs(_ d: Dongle) -> Result<[MacroRef], HIDError> {
 
 /// Resets the buttons bound to the macro on every profile to their factory action, then deletes the macro.
 func deleteMacro(_ d: Dongle, id: UInt16) -> Result<Void, HIDError> {
+    guard d.link.trusted else { return .failure(.readOnly) }   // the unbinds below would write before the delete is refused
     switch macroRefs(d) {
     case .failure(let e): return .failure(e)
     case .success(let refs):
@@ -1699,7 +1768,7 @@ func modelSelfTest() -> Bool {
     check(encodeLOD(10, .mm) == [0x01, 0x00] && encodeLOD(20, .mm) == [0x01, 0x01] && encodeLOD(7, .mm) == nil, "lift-off mm encode")
     var r = [UInt8](repeating: 0, count: 64); r[7] = 2; r[8] = 7
     check(decodeLOD(r, .tenths) == 7 && decodeLOD(r, .mm) == nil, "lift-off decode mode 2")
-    r[7] = 0; check(decodeLOD(r, .mm) == 10 && decodeLOD(r, .tenths) == 10, "mm [7] 0 = 1 mm")
+    r[7] = 0; check(decodeLOD(r, .mm) == 10 && decodeLOD(r, .tenths) == nil, "mm [7] 0 = 1 mm; the same reply on a tenths mouse is unknown, not 1 mm")
     r[7] = 1; check(decodeLOD(r, .mm) == 20, "mm [7] 1 = 2 mm")
     let cab = identify(linkPID: 0x1401, reportedPID: 0x9999)
     check(cab.wired && cab.model?.pid == 0x1401 && cab.mousePID == 0x1401 && !cab.hasBattery, "cable: model from the cable PID")
@@ -1744,10 +1813,17 @@ func modelSelfTest() -> Bool {
     check(writeVerdict(Dongle.frame(0x04, 0x03, 0x03, payload: [20]), x2, allowUntested: true) == .notSupported && writeVerdict(Dongle.frame(0x04, 0x03, 0x03, payload: [15]), x2, allowUntested: true) == nil && writeVerdict(Dongle.frame(0x04, 0x03, 0x03, payload: [20]), tested, allowUntested: false) == nil, "debounce: Fusion's 0-15 on untested mice, Xlite keeps 0-20")
     // --pretend-model: a foreign encoding never reaches the real Xlite.
     let mm07 = Dongle.frame(0x07, 0x02, 0x03, profile: 5, payload: [0x01, 0x01])
-    check(writeVerdict(lod, x2, allowUntested: true, pretending: 0x3402) == nil, "pretend X2 V3: same encodings as the Xlite, may write")
-    check(writeVerdict(mm07, w14, allowUntested: true, pretending: 0x1401) == .notSupported && writeVerdict(lod, w14, allowUntested: true, pretending: 0x1401) == .notSupported, "pretend 1401: no write at all")
-    check(writeVerdict(Dongle.frame(0x04, 0x01, 0x06, profile: 5, payload: [0x06, 1, 4, 0, 0]), x2a, allowUntested: true, pretending: 0x3404) == .notSupported, "pretend 3404: other button set, no write")
-    check(writeVerdict(lod, tested, allowUntested: false, pretending: 0x3401) == nil, "pretending the Xlite itself is no restriction")
+    let realXlite = identify(linkPID: 0x5402, reportedPID: 0x3401)
+    func pret(_ pm: Int) -> Link { applyPretend(realXlite, pm) }
+    check(writeVerdict(lod, pret(0x3402), allowUntested: true) == nil, "pretend X2 V3: same encodings as the Xlite, may write")
+    check(writeVerdict(mm07, pret(0x1401), allowUntested: true) == .notSupported && writeVerdict(lod, pret(0x1401), allowUntested: true) == .notSupported, "pretend 1401: no write at all")
+    check(writeVerdict(Dongle.frame(0x04, 0x01, 0x06, profile: 5, payload: [0x06, 1, 4, 0, 0]), pret(0x3404), allowUntested: true) == .notSupported, "pretend 3404: other button set, no write")
+    check(writeVerdict(lod, pret(0x3401), allowUntested: false) == nil, "pretending the Xlite itself is no restriction")
+    // The pretend is for the Xlite only: another mouse that answers keeps its identity (and its gate).
+    check(applyPretend(x2, 0x3401) == x2 && applyPretend(unk, 0x3401) == unk && applyPretend(x2a, 0x3402) == x2a && applyPretend(w14, 0x3401) == w14, "pretend is ignored on a mouse that is not the Xlite v4")
+    check(!pretendApplies(to: x2, 0x3401) && !pretendApplies(to: unk, 0x3402) && pretendApplies(to: realXlite, 0x3402) && !pretendApplies(to: realXlite, nil), "pretendApplies: only the Xlite v4 pretends")
+    check(pret(0x3402).realModel?.pid == 0x3401 && pret(0x3402).model?.pid == 0x3402 && realXlite.realModel == nil, "a pretended link keeps the real model")
+    check(writeVerdict(lod, applyPretend(unk, 0x3402), allowUntested: true) == .readOnly && writeVerdict(lod, applyPretend(x2, 0x3401), allowUntested: false) == .readOnly, "pretend on a non-Xlite link: the gate stays closed")
     // Snapshots in a temp dir: newest of this PID wins, other PIDs and corrupt files are skipped.
     func snapP(_ n: UInt8) -> SnapshotProfile {
         SnapshotProfile(profile: n, active: 2, steps: [400, 800], stepsY: [400, 800], lodTenths: 10, ledEffect: 1, ledBrightness: 8,
@@ -1761,8 +1837,10 @@ func modelSelfTest() -> Bool {
     defer { try? FileManager.default.removeItem(at: dir) }
     let saved = [snap(0x3402, 1_700_000_000), snap(0x3402, 1_700_000_100), snap(0x3404, 1_700_000_200)].compactMap { saveSnapshot($0, in: dir) }
     try? "{".write(to: dir.appendingPathComponent("junk.json"), atomically: true, encoding: .utf8)
-    check(saved.count == 3 && latestSnapshot(mousePID: 0x3402, in: dir)?.date == Date(timeIntervalSince1970: 1_700_000_100), "latest snapshot of this mouse")
-    check(latestSnapshot(mousePID: 0x3410, in: dir) == nil && latestSnapshot(mousePID: 0x3402, in: dir.appendingPathComponent("none")) == nil, "no snapshot for another mouse or in a missing dir")
+    check(saved.count == 3 && baselineSnapshot(mousePID: 0x3402, in: dir)?.date == Date(timeIntervalSince1970: 1_700_000_000), "baseline of this mouse is its oldest snapshot (taken before any change)")
+    check(baselineSnapshot(mousePID: 0x3410, in: dir) == nil && baselineSnapshot(mousePID: 0x3402, in: dir.appendingPathComponent("none")) == nil, "no baseline for another mouse or in a missing dir")
+    deleteBaseline(mousePID: 0x3402, in: dir)
+    check(baselineSnapshot(mousePID: 0x3402, in: dir) == nil && baselineSnapshot(mousePID: 0x3404, in: dir) != nil, "a restore's delete clears this mouse's baseline only")
     let sx = snap(0x3402, 1_700_000_100)
     check((try? snapshotDecoder().decode(MouseSnapshot.self, from: snapshotEncoder().encode(sx))) == sx, "snapshot JSON round trip")
     let only5 = restoreChanges(sx, x2, onlyProfile: 5)
@@ -1776,6 +1854,41 @@ func modelSelfTest() -> Bool {
     func isDongleLED(_ c: Change) -> Bool { if case .dongleLED = c { return true } else { return false } }
     check(all.contains { isPower($0.change) } && !all.contains { isDongleLED($0.change) }, "restore: sleep and low power with a battery, dongle LED only on 5403")
     check(!restoreChanges(sx, w14, onlyProfile: nil).contains { isPower($0.change) } && restoreChanges(sx, x2a, onlyProfile: nil).contains { isDongleLED($0.change) && $0.profile == nil } && restoreChanges(sx, x2a, onlyProfile: 5).contains { isButton($0.change, [6]) } == true, "restore: no power rows without a battery, dongle LED on 5403, button 6 on an X2A")
+    // Restore writes only what differs (and the re-read lists what still does).
+    func snapWith(_ base: MouseSnapshot, _ edit: (inout MouseSnapshot) -> Void) -> MouseSnapshot { var c = base; edit(&c); return c }
+    let sameNow = sx
+    check(restoreChanges(sx, x2, onlyProfile: nil, have: sameNow).isEmpty && restoreChanges(sx, x2, onlyProfile: 5, have: sameNow).isEmpty, "restore: nothing differs, nothing written")
+    let changedNow = snapWith(sx) { c in
+        c.polling = 1; c.activeProfile = 5
+        c.profiles[1].lodTenths = 20; c.profiles[1].ledBrightness = 100
+        c.profiles[1].buttons["04"] = [1, 5, 0, 0]
+    }
+    let diff5 = restoreChanges(sx, x2, onlyProfile: 5, have: changedNow)
+    check(restoreLabels(diff5) == ["profile 5: lift-off", "profile 5: LED brightness", "profile 5: button 04"], "restore one profile: only the three items that differ")
+    let diffAll = restoreChanges(sx, x2, onlyProfile: nil, have: changedNow)
+    check(restoreLabels(diffAll) == ["profile 5: lift-off", "profile 5: LED brightness", "profile 5: button 04", "polling", "active profile"] && diffAll.last?.change.isActiveProfile == true && !diffAll.contains { $0.profile == 1 }, "restore all: untouched profile 1 and the equal globals are not written, the active profile only if it differs")
+    check(restoreChanges(sx, x2, onlyProfile: 5, have: snapWith(sx) { $0.profiles.removeAll { $0.profile == 5 } }).count == restoreChanges(sx, x2, onlyProfile: 5).count, "restore: a profile missing on the mouse is written whole")
+    check(restoreChanges(sx, x2, onlyProfile: 5, have: snapWith(sx) { $0.profiles[1].buttons["04"] = [4, 1, 0, 9] }).count == 1 && restoreChanges(snapWith(sx) { $0.profiles[1].buttons["04"] = [4, 1, 0, 2] }, x2, onlyProfile: 5, have: snapWith(sx) { $0.profiles[1].buttons["04"] = [4, 1, 0, 9] }).count == 1, "restore: a button differs by type and arguments, the run count only for type 04")
+    // Lift-off verified against the raw reply, never against a decode that fills gaps.
+    check(lodVerified(raw: [2, 10], wrote: 10, .tenths) && !lodVerified(raw: [1, 10], wrote: 10, .tenths) && !lodVerified(raw: [0, 0], wrote: 10, .tenths) && !lodVerified(raw: [2, 20], wrote: 10, .tenths), "tenths: 1 mm taken only when the reply is mode 2, value 10")
+    check(lodVerified(raw: [0, 0], wrote: 10, .mm) && lodVerified(raw: [1, 0], wrote: 20, .mm) && !lodVerified(raw: [1, 0], wrote: 10, .mm) && !lodVerified(raw: [7, 0], wrote: 10, .mm) && !lodVerified(raw: [2, 10], wrote: 7, .tenths), "mm replies, and a value the kind cannot write")
+    // LED preferences are per mouse; the Xlite v4 keeps the plain keys.
+    let suite = "xmc-selftest-\(getpid())", prefs = UserDefaults(suiteName: suite)!
+    defer { prefs.removePersistentDomain(forName: suite) }
+    prefs.register(defaults: ["colorByCharge": true])
+    check(ledPrefKey("colorByCharge", mousePID: 0x3401) == "colorByCharge" && ledPrefKey("colorByCharge", mousePID: 0x3402) == "colorByCharge.3402", "LED pref keys: Xlite plain, others by PID")
+    check(colorByChargeOn(mousePID: 0x3401, prefs) && !colorByChargeOn(mousePID: 0x3402, prefs), "colour by charge: the Xlite's registered default stays, another mouse starts off")
+    rememberBrightness(.ledBrightness(40), profile: 5, global: true, mousePID: 0x3401, prefs)
+    check(wantedBrightness(5, mousePID: 0x3401, prefs) == 40 && wantedBrightness(2, mousePID: 0x3401, prefs) == 40 && prefs.object(forKey: "ledBrightness.5") as? Int == 40, "Xlite brightness stays under its plain keys")
+    check(wantedBrightness(5, mousePID: 0x3402, prefs) == nil && wantedBrightness(1, mousePID: 0x3404, prefs) == nil, "another mouse inherits no brightness from the Xlite")
+    rememberBrightness(.ledBrightness(90), profile: 5, global: false, mousePID: 0x3402, prefs)
+    setChargePainted(5, true, mousePID: 0x3402, prefs)
+    check(wantedBrightness(5, mousePID: 0x3402, prefs) == 90 && wantedBrightness(5, mousePID: 0x3401, prefs) == 40 && chargePainted(mousePID: 0x3402, prefs) == [5] && chargePainted(mousePID: 0x3401, prefs).isEmpty, "brightness and charge paint are kept per mouse")
+    forgetLED(profiles: [5], mousePID: 0x3402, prefs)
+    check(wantedBrightness(5, mousePID: 0x3402, prefs) == nil && chargePainted(mousePID: 0x3402, prefs).isEmpty && wantedBrightness(5, mousePID: 0x3401, prefs) == 40, "a restore forgets this mouse's remembered LED, not the Xlite's")
+    setColorByChargePref(true, mousePID: 0x3402, prefs)
+    check(colorByChargeOn(mousePID: 0x3402, prefs) && !colorByChargeOn(mousePID: 0x3404, prefs), "colour by charge set for one mouse only")
+    check(debounceChoices(tested).contains(20) && !debounceChoices(x2).contains(20) && debounceChoices(x2).max() == 15 && !debounceChoices(nil).contains(20), "debounce picker: 16-20 ms only for the Xlite")
     print(failed == 0 ? "PASS" : "FAILED: \(failed)")
     return failed == 0
 }
@@ -1973,19 +2086,16 @@ func cli() -> Never {
         }
     }
     if args.contains("--restore") {
-        // --restore [--profile N]: write the latest snapshot of this mouse back (one profile, or everything).
+        // --restore [--profile N]: write the baseline of this mouse back (one profile, or everything that differs).
         var only: UInt8? = nil
         if let pi = args.firstIndex(of: "--profile") {
             guard pi + 1 < args.count, let p = UInt8(args[pi + 1]), (1...6).contains(p) else { print("usage: --profile 1...6"); exit(2) }
             only = p
         }
-        let r = retrying(3) { withDongle(once: true) { d, _ -> Result<[String]?, HIDError> in
-            guard let snap = latestSnapshot(mousePID: d.link.mousePID) else { return .success(nil) }
-            return restoreSnapshot(d, snap, onlyProfile: only).map { Optional($0) }
-        } }
+        let r = retrying(3) { withDongle(once: true) { d, _ in restoreBaseline(d, onlyProfile: only) } }
         switch r {
-        case .success(let failed?): print(failed.isEmpty ? "ok" : "failed: " + failed.joined(separator: ", ")); exit(failed.isEmpty ? 0 : 1)
-        case .success(nil): print("no snapshot"); exit(1)
+        case .success(let failed?): print(failed.isEmpty ? "ok" : "still differs: " + failed.joined(separator: ", ")); exit(failed.isEmpty ? 0 : 1)
+        case .success(nil): print("no baseline"); exit(1)
         case .failure(let e): print("error: \(e.text)"); exit(1)
         }
     }
@@ -2160,32 +2270,58 @@ func hidModifiers(_ f: NSEvent.ModifierFlags) -> UInt8 {
 /// that reads or reshapes the same data.
 func endTextEditing() { NSApp.keyWindow?.makeFirstResponder(nil) }
 
+/// The Xlite v4 keeps its LED preferences under the plain keys (nothing lost for current users); every other model gets
+/// them under the key suffixed with its mouse PID (`colorByCharge.3402`, `ledBrightness.3402.5`), and no registered
+/// default: an untested mouse is never repainted or re-dimmed until the user sets it in the window for that mouse.
+func ledPrefKey(_ base: String, mousePID: Int) -> String {
+    mousePID == 0x3401 ? base : base + "." + String(mousePID, radix: 16)
+}
+/// "Colour shows charge" of this mouse: on by default for the Xlite v4 (registered default), off for the others.
+func colorByChargeOn(mousePID: Int, _ defaults: UserDefaults = .standard) -> Bool {
+    defaults.bool(forKey: ledPrefKey("colorByCharge", mousePID: mousePID))
+}
+func setColorByChargePref(_ on: Bool, mousePID: Int, _ defaults: UserDefaults = .standard) {
+    defaults.set(on, forKey: ledPrefKey("colorByCharge", mousePID: mousePID))
+}
+
 /// Profiles painted in the charge colour and not yet back to white (kept across launches): turning colour by charge
 /// off repaints every one of them, not only the active profile.
-func chargePainted() -> Set<UInt8> {
-    Set((UserDefaults.standard.array(forKey: "chargePainted") as? [Int] ?? []).compactMap { UInt8(exactly: $0) })
+func chargePainted(mousePID: Int, _ defaults: UserDefaults = .standard) -> Set<UInt8> {
+    Set((defaults.array(forKey: ledPrefKey("chargePainted", mousePID: mousePID)) as? [Int] ?? []).compactMap { UInt8(exactly: $0) })
 }
 private let chargePaintedLock = NSLock()   // set from the main thread (menu toggle) and the HID queue (refresh)
-func setChargePainted(_ profile: UInt8, _ painted: Bool) {
+func setChargePainted(_ profile: UInt8, _ painted: Bool, mousePID: Int, _ defaults: UserDefaults = .standard) {
     chargePaintedLock.lock()
     defer { chargePaintedLock.unlock() }
-    var set = chargePainted()
+    var set = chargePainted(mousePID: mousePID, defaults)
     if painted { set.insert(profile) } else { set.remove(profile) }
-    UserDefaults.standard.set(set.sorted().map { Int($0) }, forKey: "chargePainted")
+    let key = ledPrefKey("chargePainted", mousePID: mousePID)
+    if set.isEmpty && mousePID != 0x3401 { defaults.removeObject(forKey: key) } else { defaults.set(set.sorted().map { Int($0) }, forKey: key) }
 }
 
 /// A brightness write that worked becomes the one restored after sleep. Called on the HID queue right after the
 /// write, so a restore queued behind it already sees the new value (and a failed write never becomes it).
 /// `global`: also the fallback for profiles without their own value (a write to the active profile).
-func rememberBrightness(_ change: Change, profile: UInt8, global: Bool) {
+func rememberBrightness(_ change: Change, profile: UInt8, global: Bool, mousePID: Int, _ defaults: UserDefaults = .standard) {
     guard case .ledBrightness(let b) = change else { return }
-    UserDefaults.standard.set(Int(b), forKey: "ledBrightness.\(profile)")
-    if global { UserDefaults.standard.set(Int(b), forKey: "ledBrightness") }
+    defaults.set(Int(b), forKey: ledPrefKey("ledBrightness", mousePID: mousePID) + ".\(profile)")
+    if global { defaults.set(Int(b), forKey: ledPrefKey("ledBrightness", mousePID: mousePID)) }
 }
 
-func wantedBrightness(_ profile: UInt8) -> Int? {
-    let d = UserDefaults.standard
-    return d.object(forKey: "ledBrightness.\(profile)") as? Int ?? d.object(forKey: "ledBrightness") as? Int
+func wantedBrightness(_ profile: UInt8, mousePID: Int, _ defaults: UserDefaults = .standard) -> Int? {
+    let key = ledPrefKey("ledBrightness", mousePID: mousePID)
+    return defaults.object(forKey: key + ".\(profile)") as? Int ?? defaults.object(forKey: key) as? Int
+}
+
+/// After a restore the LEDs are what the baseline had: the brightness remembered for the restored profiles of this
+/// mouse (and the fallback) is dropped, so no refresh puts the old choice back, and they count as not charge-painted.
+func forgetLED(profiles: [UInt8], mousePID: Int, _ defaults: UserDefaults = .standard) {
+    let key = ledPrefKey("ledBrightness", mousePID: mousePID)
+    for p in profiles {
+        defaults.removeObject(forKey: key + ".\(p)")
+        setChargePainted(p, false, mousePID: mousePID, defaults)
+    }
+    defaults.removeObject(forKey: key)
 }
 
 extension Settings {
@@ -2224,7 +2360,8 @@ final class SettingsModel: ObservableObject {
     @Published var mouseName: String?
     @Published var link: Link?                        // the connection of the latest read (display and choices only)
     @Published var allowUntested = allowUntestedMice() { didSet { UserDefaults.standard.set(allowUntested, forKey: "allowUntestedMice") } }
-    @Published var hasSnapshot = false                // a snapshot of this mouse is on disk
+    @Published var hasSnapshot = false                // a baseline of this mouse is on disk
+    @Published var restoring = false                  // a restore is running: the controls and the restore button are off
     @Published var notice: String?                    // result of a restore (or copied diagnostics)
     @Published var overflow: CGFloat = 0              // how much taller than the window the content is (the window grows by it)
     @Published var pendingKey: Set<UInt8> = []        // "keyboard shortcut" picked, not recorded yet
@@ -2240,11 +2377,11 @@ final class SettingsModel: ObservableObject {
     @Published var macroError: String?
     @Published var macroNotice: String?               // a save that worked with a remark (old copy left)
     @Published var macroCopies: Set<UInt16> = []      // ids a failed save may have left under the typed name
-    @Published var colorByCharge = UserDefaults.standard.bool(forKey: "colorByCharge")
+    @Published var colorByCharge = colorByChargeOn(mousePID: 0x3401)   // of the connected mouse: set when its link is read
 
     let queue: DispatchQueue
     var onChanged: () -> Void = {}
-    var onColorByCharge: (Bool) -> Void = { _ in }
+    var onColorByCharge: (Bool, Int) -> Void = { _, _ in }   // on, mouse PID
     private var inFlight = 0
     private var pending: [String: (profile: UInt8, change: Change)] = [:]
     private var timers: [String: Timer] = [:]
@@ -2260,12 +2397,14 @@ final class SettingsModel: ObservableObject {
     var current: Settings? { profiles[selected] }
     /// Whether this window's controls are live: a tested mouse, or an untested one with the opt-in on. Display only:
     /// `Dongle.transact` checks every write against the connection that answers.
-    var canWrite: Bool { link?.canWrite(allowUntested: allowUntested) ?? false }
+    var canWrite: Bool { !restoring && !viewOnly }
+    /// The mouse is read-only for this window (untested without the opt-in, or unknown): what the banner explains.
+    var viewOnly: Bool { !(link?.canWrite(allowUntested: allowUntested) ?? false) }
     /// Macro writes stay off for every untested mouse, opt-in or not.
-    var macrosWritable: Bool { link?.trusted == true }
+    var macrosWritable: Bool { !restoring && link?.trusted == true }
     func refreshSnapshotFlag() {
         guard let l = link, l.model?.tested == false else { hasSnapshot = false; return }
-        hasSnapshot = latestSnapshot(mousePID: l.mousePID) != nil
+        hasSnapshot = baselineSnapshot(mousePID: l.mousePID) != nil
     }
     /// "Copy diagnostics": collected on the HID queue, copied, confirmed as a notice.
     func copyDiagnostics() {
@@ -2277,19 +2416,27 @@ final class SettingsModel: ObservableObject {
             }
         }
     }
-    /// "Restore saved settings": the latest snapshot of this mouse, written back. `done`: labels that failed, or the error.
+    /// "Restore saved settings": the baseline of this mouse, written back (only what differs) and read again.
+    /// `done`: the items that still differ (empty = restored), or the error. Edits still waiting for their pause go first
+    /// (as a macro save does), the window counts as writing while it runs, and a second click is ignored.
     func restore(done: @escaping ([String]?, HIDError?) -> Void) {
+        guard !restoring else { return }
+        endTextEditing()   // a value typed without Return is an edit too: it must not land after the restore
+        flushPending()
+        restoring = true
+        inFlight += 1
         queue.async(group: hidJobs) {
-            let r = retrying(3) { withDongle(once: true) { d, _ -> Result<[String]?, HIDError> in
-                guard let snap = latestSnapshot(mousePID: d.link.mousePID) else { return .success(nil) }
-                return restoreSnapshot(d, snap, onlyProfile: nil).map { Optional($0) }
-            } }
+            let r = retrying(3) { withDongle(once: true) { d, _ in restoreBaseline(d, onlyProfile: nil) } }
             DispatchQueue.main.async {
+                self.inFlight -= 1
+                self.restoring = false
                 switch r {
-                case .success(let failed?): done(failed, nil)
+                case .success(let left?): done(left, nil)
                 case .success(nil): done([L("нет сохранённых настроек", "no saved settings")], nil)
                 case .failure(let e): done(nil, e)
                 }
+                self.refreshSnapshotFlag()
+                self.onChanged()   // the menu's cached settings are stale
                 self.reload(keepSelected: true)
             }
         }
@@ -2351,6 +2498,7 @@ final class SettingsModel: ObservableObject {
                     self.error = nil
                     self.mouseName = name
                     self.link = link
+                    self.colorByCharge = colorByChargeOn(mousePID: link.mousePID)
                     self.refreshSnapshotFlag()
                     self.active = a
                     if self.profiles[s.profile] != nil && (self.inFlight > 0 || !self.pending.isEmpty) {
@@ -2422,8 +2570,9 @@ final class SettingsModel: ObservableObject {
         inFlight += 1
         queue.async(group: hidJobs) {
             var c = change   // resolved on the first read, kept for the retries
-            let r = retrying(3) { withDongle { d, _ in apply(&c, d, profile: profile) } }
-            if case .success = r { rememberBrightness(change, profile: profile, global: isActive) }
+            var pid = 0
+            let r = retrying(3) { withDongle { d, _ in pid = d.link.mousePID; return apply(&c, d, profile: profile) } }
+            if case .success = r { rememberBrightness(change, profile: profile, global: isActive, mousePID: pid) }
             DispatchQueue.main.async {
                 self.inFlight -= 1
                 switch r {
@@ -2683,7 +2832,7 @@ final class SettingsModel: ObservableObject {
 
     func setColorByCharge(_ on: Bool) {
         colorByCharge = on
-        onColorByCharge(on)
+        if let l = link { onColorByCharge(on, l.mousePID) }
     }
 }
 
@@ -2823,7 +2972,7 @@ struct SettingsView: View {
             VStack(spacing: 16) {
                 topBar
                 if let e = m.error { banner(e) }
-                if m.loadedOK, let l = m.link, !m.canWrite {
+                if m.loadedOK, let l = m.link, m.viewOnly {
                     if let model = l.model {
                         infoBanner(L("\(model.name) ещё не проверялась с этим приложением, поэтому настройки только для просмотра. Fusion использует те же команды, но изменение всё равно может пойти не так; приложение сначала сохранит текущие настройки, чтобы их можно было вернуть.",
                                      "\(model.name) has not been tested with this app yet, so its settings are view-only. Fusion uses the same commands, but a change could still go wrong; the app saves your current settings first so you can restore them."),
@@ -2889,7 +3038,7 @@ struct SettingsView: View {
                     m.notice = nil
                     m.restore { failed, err in
                         if let err { m.notice = err.text }
-                        else if let f = failed, !f.isEmpty { m.notice = L("Не вернулось: ", "Not restored: ") + f.joined(separator: ", ") }
+                        else if let f = failed, !f.isEmpty { m.notice = L("Не вернулось: ", "Still differs: ") + f.joined(separator: ", ") }
                         else { m.notice = L("Настройки восстановлены", "Settings restored") }
                     }
                 }
@@ -3171,7 +3320,7 @@ struct SettingsView: View {
                 Divider()
                 Row(label: "Debounce") {
                     Picker("", selection: m.globalValue(\.debounce, key: "debounce", { Change.debounce($0) })) {
-                        ForEach(menuList([0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20], Int(g.debounce)), id: \.self) { Text("\($0) \(L("мс", "ms"))").tag(UInt8($0)) }
+                        ForEach(menuList(debounceChoices(m.link), Int(g.debounce)), id: \.self) { Text("\($0) \(L("мс", "ms"))").tag(UInt8($0)) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
                 }
                 if m.link?.hasBattery ?? true {
@@ -3781,7 +3930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.invalidateSettings()
             self.refresh(quick: false)
         }
-        model.onColorByCharge = { [weak self] on in self?.setColorByCharge(on) }
+        model.onColorByCharge = { [weak self] on, pid in self?.setColorByCharge(on, mousePID: pid) }
         item.button?.image = NSImage(systemSymbolName: "computermouse.fill", accessibilityDescription: L("Мышь", "Mouse"))
         item.button?.imagePosition = .imageLeft
         let menu = NSMenu()
@@ -3919,15 +4068,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 logLine("link up")
                 // The mouse wakes with LED brightness 128: put ours back first, before the
                 // full re-read, so the bright flash is as short as the radio allows.
-                if battery?.link.canWrite(allowUntested: allowUntestedMice()) == true,
-                   let s = settings ?? ledState, s.ledEffect != 0, wantedBrightness(s.profile) != nil {
+                if let link = battery?.link, link.canWrite(allowUntested: allowUntestedMice()),
+                   let s = settings ?? ledState, s.ledEffect != 0, wantedBrightness(s.profile, mousePID: link.mousePID) != nil {
                     ledState = s
                     queue.async(group: hidJobs) {
                         let t0 = Date()
                         let r = retrying(3) { withDongle { d, _ -> Result<[UInt8], HIDError> in
                             // The profile may have been switched with the DPI button since we last looked.
                             let p = (try? readActiveProfile(d).get()) ?? s.profile
-                            guard let wb = wantedBrightness(p) else { return .failure(.badValue) }
+                            guard d.link.canWrite(allowUntested: allowUntestedMice()), let wb = wantedBrightness(p, mousePID: d.link.mousePID) else { return .failure(.badValue) }
                             return d.write(0x03, 0x03, 0x03, profile: p, [0x01, UInt8(wb)])
                         } }
                         if case .success = r { logLine(String(format: "led brightness set on wake in %.2f s", Date().timeIntervalSince(t0))) }
@@ -3985,8 +4134,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Re-read after a wake too: the mouse forgets LED brightness while asleep.
         let wantSettings = settings == nil || !visible
         let cached = settings
-        let colorByCharge = UserDefaults.standard.bool(forKey: "colorByCharge")
-        let paintWhite = colorByCharge ? [] : chargePainted().sorted()   // off: every profile still in a charge colour
         let painted = paintedState   // stages added since, or another profile's, may be unpainted (only stage 1's colour is read)
         let epoch = settingsEpoch
         queue.async(group: hidJobs) {
@@ -4010,8 +4157,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         if reread, case .success(let v) = readSettings(d) { s = v }
                         // A mouse we may not write to (untested, no opt-in, unknown) keeps its LED as it is.
                         let writable = d.link.canWrite(allowUntested: allowUntestedMice())
+                        // LED preferences are per mouse (see ledPrefKey): an untested one has none until the user sets them.
+                        let pid = d.link.mousePID
+                        let colorByCharge = colorByChargeOn(mousePID: pid)
+                        let paintWhite = colorByCharge ? [] : chargePainted(mousePID: pid).sorted()   // off: every profile still in a charge colour
                         // LED brightness is not kept across sleep (comes back as 128): restore ours.
-                        if writable, var cur = s ?? known, let wb = wantedBrightness(cur.profile), cur.ledEffect != 0, Int(cur.ledBrightness) != wb,
+                        if writable, var cur = s ?? known, let wb = wantedBrightness(cur.profile, mousePID: pid), cur.ledEffect != 0, Int(cur.ledBrightness) != wb,
                            case .success = d.write(0x03, 0x03, 0x03, profile: cur.profile, [0x01, UInt8(wb)]) {
                             logLine("led brightness restored \(cur.ledBrightness) -> \(wb)")
                             brightnessRestored = true
@@ -4024,13 +4175,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             guard let cur = live?.profile == p ? live : try? readSettings(d, profile: p).get(),
                                   case .success = writeStageColor(d, cur, [255, 255, 255]) else { continue }
                             logLine("led colour back to white on profile \(p)")
-                            setChargePainted(p, false)
+                            setChargePainted(p, false, mousePID: pid)
                             if live?.profile == p { var c = cur; c.stageColor = [255, 255, 255]; s = c }
                         }
                         // Battery as LED colour, written only when the colour bucket changes.
                         if writable, colorByCharge, let pct = b.percent, var cur = s ?? known, cur.ledEffect != 0 {
                             // In the charge colour now or after this write (a half-done one too): white again when turned off.
-                            if !chargePainted().contains(cur.profile) { setChargePainted(cur.profile, true) }
+                            if !chargePainted(mousePID: pid).contains(cur.profile) { setChargePainted(cur.profile, true, mousePID: pid) }
                             let c = batteryColor(pct)
                             // Another profile than the last painted one may have gained steps while inactive. Nothing painted
                             // yet since launch: steps may have been added while the app was not running, so read every
@@ -4166,7 +4317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(disabled(L("Применяю…", "Applying…")))
         } else if let s = settings {
             // The connection of the latest battery read decides, not the cached settings.
-            let writable = battery.map { $0.link.canWrite(allowUntested: allowUntestedMice()) } ?? true
+            let writable = battery.map { $0.link.canWrite(allowUntested: allowUntestedMice()) } ?? false
             if !writable { menu.addItem(disabled(L("Только просмотр: мышь не проверена", "View-only: untested mouse"))) }
             addChoice(menu, L("Профиль", "Profile"), "\(s.profile)",
                       (1...max(1, s.profileCount)).map { ("\(L("Профиль", "Profile")) \($0)", UInt8($0) == s.profile, Change.activeProfile(UInt8($0))) }, writable: writable)
@@ -4274,10 +4425,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         run(.dpi(clampDPI(v, max: maxDPI, step: step)))
     }
 
-    private func setColorByCharge(_ on: Bool) {
-        UserDefaults.standard.set(on, forKey: "colorByCharge")
+    private func setColorByCharge(_ on: Bool, mousePID: Int) {
+        setColorByChargePref(on, mousePID: mousePID)
         // The active profile too, even if not recorded: a build before chargePainted, or `--set led_charge=`, may have painted it.
-        if !on, let p = (settings ?? ledState)?.profile { setChargePainted(p, true) }
+        if !on, let p = (settings ?? ledState)?.profile { setChargePainted(p, true, mousePID: mousePID) }
         // Off: every charge-painted profile back to the stock white. On: the charge colour. Both in a refresh,
         // which runs after a busy one.
         refresh(quick: false)
@@ -4315,10 +4466,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.flushPending()
         queue.async(group: hidJobs) {
             var c = change
-            let result = retrying(3) { withDongle { d, _ in apply(&c, d) } }
+            var pid = 0
+            let result = retrying(3) { withDongle { d, _ in pid = d.link.mousePID; return apply(&c, d) } }
             // Keyed by the profile apply() wrote (the mouse's active one), not the cached one, which the profile
             // button may have made stale.
-            if case .success(let s) = result { rememberBrightness(change, profile: s.profile, global: true) }
+            if case .success(let s) = result { rememberBrightness(change, profile: s.profile, global: true, mousePID: pid) }
             DispatchQueue.main.async {
                 self.busy = false
                 switch result {

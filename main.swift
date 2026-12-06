@@ -1,4 +1,4 @@
-// XliteBattery: menu bar battery level and settings of the Pulsar Xlite v4 Wireless behind
+// XliteMouseControl: menu bar battery level and settings of the Pulsar Xlite v4 Wireless behind
 // its 1K dongle (3710:5402) or on its USB cable (3710:3401); other mice are out of scope.
 // The icon is shown only while the mouse answers (it sleeps after its idle timer).
 //
@@ -1425,7 +1425,7 @@ func cli() -> Never {
         case .failure(let e): print("error: \(e.text)"); exit(1)
         }
     }
-    print("usage: XliteBattery [--once | --settings | --profiles | --macros | --macro-selftest | --macro-test-write | --macro-bind-test | --set key=value [--profile N] | --settings-window]"); exit(2)
+    print("usage: XliteMouseControl [--once | --settings | --profiles | --macros | --macro-selftest | --macro-test-write | --macro-bind-test | --set key=value [--profile N] | --settings-window]"); exit(2)
 }
 
 // MARK: - Button actions
@@ -2903,9 +2903,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 /// Every job on the HID queue (the menu's and the settings window's): quitting waits until it is empty.
 let hidJobs = DispatchGroup()
 
-/// Visibility decisions go to ~/Library/Logs/XliteBattery.log (one line each).
+/// Visibility decisions go to ~/Library/Logs/XliteMouseControl.log (one line each).
 func logLine(_ msg: String) {
-    let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/XliteBattery.log")
+    let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/XliteMouseControl.log")
     let f = DateFormatter()
     f.dateFormat = "yyyy-MM-dd HH:mm:ss"
     let line = "\(f.string(from: Date())) \(msg)\n"
@@ -2918,7 +2918,7 @@ func logLine(_ msg: String) {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let queue = DispatchQueue(label: "xlite-battery.hid")
+    private let queue = DispatchQueue(label: "xlite-mouse-control.hid")
     private var watcher: IOHIDManager?
     private var battery: Battery?
     private var settings: Settings?
@@ -2990,9 +2990,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         termSource = term
         // One instance only: a copy started by hand (open, Finder) survives build.sh's launchd
         // restart, keeps old code and talks to the dongle too. The newest one wins.
+        // A copy under an earlier name (a login item left from before the rename) counts as an older one too.
         if let id = Bundle.main.bundleIdentifier {
             var older: [pid_t] = []
-            for other in NSRunningApplication.runningApplications(withBundleIdentifier: id)
+            for other in ([id] + formerBundleIDs).flatMap({ NSRunningApplication.runningApplications(withBundleIdentifier: $0) })
             where other.processIdentifier != ProcessInfo.processInfo.processIdentifier {
                 logLine("terminating older instance pid \(other.processIdentifier)")
                 other.terminate()
@@ -3546,6 +3547,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
     }
+}
+
+/// Bundle ids of the app's earlier names (XliteBattery, MouseBattery), newest first.
+let formerBundleIDs = ["org.anybyte.xlite-battery", "org.anybyte.mouse-battery"]
+// One-time settings move from an earlier name for a copy not installed by install.sh (which moves them itself):
+// only while this name has no settings of its own.
+if let id = Bundle.main.bundleIdentifier, (UserDefaults.standard.persistentDomain(forName: id) ?? [:]).isEmpty,
+   let old = formerBundleIDs.lazy.compactMap({ UserDefaults.standard.persistentDomain(forName: $0) }).first(where: { !$0.isEmpty }) {
+    UserDefaults.standard.setPersistentDomain(old, forName: id)
 }
 
 if CommandLine.arguments.count > 1 && !CommandLine.arguments.contains("--settings-window") { cli() }

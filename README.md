@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="docs/icon.png" width="160" alt="XliteBattery icon">
+  <img src="docs/icon.png" width="160" alt="XliteMouseControl icon">
 </p>
 
-<h1 align="center">XliteBattery</h1>
+<h1 align="center">XliteMouseControl</h1>
 
 <p align="center">
-  Battery level and settings of the Pulsar Xlite v4 Wireless, right in the macOS menu bar.
+  Battery, DPI, buttons, macros and LED of the Pulsar Xlite v4 Wireless from the macOS menu bar. A Pulsar Fusion alternative for Mac.
 </p>
 
 <p align="center">
-  <a href="https://github.com/AnyByte/pulsar-xlite-battery/releases/latest"><img src="https://img.shields.io/github/v/release/AnyByte/pulsar-xlite-battery?label=release&color=0a84ff" alt="Latest release"></a>
-  <a href="https://github.com/AnyByte/pulsar-xlite-battery/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/AnyByte/pulsar-xlite-battery/release.yml?label=build" alt="Build"></a>
-  <a href="https://github.com/AnyByte/pulsar-xlite-battery/releases"><img src="https://img.shields.io/github/downloads/AnyByte/pulsar-xlite-battery/total?color=34c759" alt="Downloads"></a>
+  <a href="https://github.com/AnyByte/XliteMouseControl/releases/latest"><img src="https://img.shields.io/github/v/release/AnyByte/XliteMouseControl?label=release&color=0a84ff" alt="Latest release"></a>
+  <a href="https://github.com/AnyByte/XliteMouseControl/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/AnyByte/XliteMouseControl/release.yml?label=build" alt="Build"></a>
+  <a href="https://github.com/AnyByte/XliteMouseControl/releases"><img src="https://img.shields.io/github/downloads/AnyByte/XliteMouseControl/total?color=34c759" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/macOS-12%2B-000000?logo=apple&logoColor=white" alt="macOS 12+">
   <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-555555" alt="Universal binary">
   <img src="https://img.shields.io/badge/Swift-single%20file-F05138?logo=swift&logoColor=white" alt="Swift">
@@ -19,7 +19,7 @@
 
 ---
 
-XliteBattery is a small menu bar app for the **Pulsar Xlite v4 Wireless** on the stock
+XliteMouseControl is a small menu bar app for the **Pulsar Xlite v4 Wireless** on the stock
 1K dongle (`3710:5402`) or on its USB cable (`3710:3401`). It shows the charge next to a mouse icon and lets you change the
 mouse settings without the vendor software.
 
@@ -28,7 +28,7 @@ mouse settings without the vendor software.
 > dongles are not supported, and support for them is not planned.
 
 <p align="center">
-  <img src="docs/menu.png" width="302" alt="XliteBattery menu: battery, signal, profile, DPI and LED">
+  <img src="docs/menu.png" width="302" alt="XliteMouseControl menu: battery, signal, profile, DPI and LED">
 </p>
 
 <p align="center">
@@ -58,16 +58,20 @@ mouse settings without the vendor software.
 
 ## 📦 Install
 
-1. Download `XliteBattery-<version>.zip` from the
-   [latest release](https://github.com/AnyByte/pulsar-xlite-battery/releases/latest).
-2. Unzip it and move `XliteBattery.app` to `/Applications`.
+1. Download `XliteMouseControl-<version>.zip` from the
+   [latest release](https://github.com/AnyByte/XliteMouseControl/releases/latest).
+2. Unzip it and move `XliteMouseControl.app` to `/Applications`.
 3. The app is not notarized, so remove the quarantine flag once before the first launch:
 
    ```sh
-   xattr -dr com.apple.quarantine /Applications/XliteBattery.app
+   xattr -dr com.apple.quarantine /Applications/XliteMouseControl.app
    ```
 
 4. To start it at login, add it in **System Settings → General → Login Items**.
+
+> [!NOTE]
+> Up to v1.2.0 the app was called **XliteBattery**. XliteMouseControl takes over its settings and
+> quits it on launch; delete the old app and its login item, and grant Input Monitoring again.
 
 > [!NOTE]
 > On the first launch macOS asks for **Input Monitoring**: the dongle sends link and signal
@@ -79,7 +83,7 @@ mouse settings without the vendor software.
 Needs the Xcode command line tools (`xcode-select --install`).
 
 ```sh
-./build.sh      # build.noindex/XliteBattery.app, universal arm64 + x86_64
+./build.sh      # build.noindex/XliteMouseControl.app, universal arm64 + x86_64
 ./install.sh    # build, copy to ~/Applications, start at login via a LaunchAgent
 ```
 
@@ -89,9 +93,9 @@ with Xcode 26+ and the output is committed, so builds do not need a new Xcode.
 ## ⌨️ Command line
 
 ```sh
-XliteBattery.app/Contents/MacOS/XliteBattery --once            # battery level
-XliteBattery.app/Contents/MacOS/XliteBattery --settings        # dump all settings
-XliteBattery.app/Contents/MacOS/XliteBattery --set dpi=1600    # write and verify
+XliteMouseControl.app/Contents/MacOS/XliteMouseControl --once            # battery level
+XliteMouseControl.app/Contents/MacOS/XliteMouseControl --settings        # dump all settings
+XliteMouseControl.app/Contents/MacOS/XliteMouseControl --set dpi=1600    # write and verify
 ```
 
 Keys for `--set`: `dpi`, `polling`, `lod`, `angle_snap`, `ripple`, `motion_sync`,

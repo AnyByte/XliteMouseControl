@@ -1,21 +1,21 @@
 #!/bin/sh
-# Builds build.noindex/XliteBattery.app: a universal (arm64 + x86_64) binary, Info.plist, icon,
+# Builds build.noindex/XliteMouseControl.app: a universal (arm64 + x86_64) binary, Info.plist, icon,
 # ad-hoc signature. Used by install.sh locally and by the release workflow in CI.
 #   VERSION=1.2.0 ./build.sh   (default: the latest git tag without "v", else 0.0.0)
 set -eu
 cd "$(dirname "$0")"
-LABEL=org.anybyte.xlite-battery
+LABEL=org.anybyte.xlite-mouse-control
 MIN_MACOS=12.0
 VERSION="${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)}"
 VERSION="${VERSION:-0.0.0}"
-APP=build.noindex/XliteBattery.app
+APP=build.noindex/XliteMouseControl.app
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build.noindex/obj
 for arch in arm64 x86_64; do
-    swiftc -O -target "$arch-apple-macos$MIN_MACOS" -o "build.noindex/obj/XliteBattery-$arch" main.swift
+    swiftc -O -target "$arch-apple-macos$MIN_MACOS" -o "build.noindex/obj/XliteMouseControl-$arch" main.swift
 done
-lipo -create -output "$APP/Contents/MacOS/XliteBattery" build.noindex/obj/XliteBattery-arm64 build.noindex/obj/XliteBattery-x86_64
+lipo -create -output "$APP/Contents/MacOS/XliteMouseControl" build.noindex/obj/XliteMouseControl-arm64 build.noindex/obj/XliteMouseControl-x86_64
 ICON=$(cat icon/compiled/name)
 cp "icon/compiled/$ICON.icns" icon/compiled/Assets.car "$APP/Contents/Resources/"
 
@@ -24,8 +24,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>$LABEL</string>
-  <key>CFBundleName</key><string>XliteBattery</string>
-  <key>CFBundleExecutable</key><string>XliteBattery</string>
+  <key>CFBundleName</key><string>XliteMouseControl</string>
+  <key>CFBundleExecutable</key><string>XliteMouseControl</string>
   <key>CFBundleIconFile</key><string>$ICON</string>
   <key>CFBundleIconName</key><string>$ICON</string>
   <key>CFBundlePackageType</key><string>APPL</string>

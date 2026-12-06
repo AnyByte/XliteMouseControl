@@ -421,7 +421,9 @@ let buttonIDs: [UInt8] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x0B]
 struct Settings {
     var profile: UInt8 = 1
     var dpi: [UInt8] = []        // [active stage, stage count, (index, x lo, x hi, y lo, y hi) × 6]
-    var lodTenths: UInt8 = 0     // mode 02 + tenths of a mm
+    var lodTenths: UInt8 = 0     // tenths of a mm (decoded for the mouse's kind); 0 = a reply we cannot read
+    var lodRaw: [UInt8] = []     // the reply's bytes [7], [8] as they came (for diagnostics)
+    var dongleLED: UInt8?        // 08/89 mode (1 connection status, 2 battery warning only); nil = not read
     var polling: UInt8 = 0       // 01 = 125 Hz … 08 = 1000 Hz
     var angleSnap = false
     var ripple = false
@@ -443,6 +445,15 @@ struct Settings {
         let o = 2 + (activeStage - 1) * 5
         return Int(dpi[o + 1]) | Int(dpi[o + 2]) << 8
     }
+}
+
+/// The optional registers (`category << 8 | register`) a connection has: battery, charging, sleep and low power
+/// only on a mouse with a battery, the dongle LED only behind the 5403. Every other register is read on every model.
+func readRegisters(_ link: Link) -> Set<UInt16> {
+    var regs = Set<UInt16>()
+    if link.hasBattery { regs.formUnion([0x0881, 0x0883, 0x0885, 0x0888]) }
+    if link.dongle == .k8LED { regs.insert(0x0889) }
+    return regs
 }
 
 func readActiveProfile(_ d: Dongle) -> Result<UInt8, HIDError> {
@@ -484,15 +495,24 @@ func readSettings(_ d: Dongle, profile only: UInt8? = nil, buttons: Bool = false
         guard (1...6).contains(s.stageCount) else { return .failure(.badValue) }
         clampActiveStep(&s)
         let lod = try r(0x07, 0x02, 0x03, s.profile)
-        s.lodTenths = lod[7] == 0x02 ? lod[8] : 10   // other modes: treat as 1 mm, like upstream
+        s.lodTenths = decodeLOD(lod, d.link.liftOff) ?? 0
+        s.lodRaw = [lod[7], lod[8]]
         s.polling = try r(0x01, 0x09, 0x02)[7]
         s.angleSnap = try r(0x07, 0x04, 0x02)[7] != 0
         s.ripple = try r(0x07, 0x03, 0x02)[7] != 0
         s.motionSync = try r(0x07, 0x05, 0x02)[7] != 0
         s.debounce = try r(0x04, 0x03, 0x03)[7]
-        let sl = try r(0x08, 0x05, 0x03)
-        s.sleepSeconds = Int(sl[7]) | Int(sl[8]) << 8
-        s.lowPower = try r(0x08, 0x08, 0x02)[7]
+        let optional = readRegisters(d.link)
+        if optional.contains(0x0885) {
+            let sl = try r(0x08, 0x05, 0x03)
+            s.sleepSeconds = Int(sl[7]) | Int(sl[8]) << 8
+        }
+        if optional.contains(0x0888) { s.lowPower = try r(0x08, 0x08, 0x02)[7] }
+        if optional.contains(0x0889) {
+            // The dongle LED follows the mouse's active profile; a failed read is a gap, never an error.
+            let led = only == nil ? s.profile : ((try? readActiveProfile(d).get()) ?? s.profile)
+            if case .success(let v) = d.read(0x08, 0x09, 0x02, profile: led, timeout: 1) { s.dongleLED = v[7] }
+        }
         // LED registers (x2a.py): brightness 03/03/03 [01] -> [8]; effect block 03/04/0f [01]
         // -> effect [8], breathe speed [11]; stage colour 05/05/05 [stage] -> RGB [8..10].
         s.ledBrightness = try r(0x03, 0x03, 0x03, s.profile, [0x01])[8]
@@ -626,7 +646,7 @@ func apply(_ change: inout Change, _ d: Dongle, profile: UInt8? = nil) -> Result
         // New values must be in the app's range; ones already on the mouse (Fusion may store e.g. 50) are written
         // back as they are, or no edit of that table could ever be saved.
         guard (1...6).contains(values.count), (1...values.count).contains(active),
-              values.allSatisfy({ (100...32000).contains($0) || s.steps.contains($0) }), ys.count == values.count else { return .failure(.badValue) }
+              values.allSatisfy({ (dpiMin...d.link.dpiMax).contains($0) || s.steps.contains($0) }), ys.count == values.count else { return .failure(.badValue) }
         w = d.write(0x05, 0x04, 0x21, profile: s.profile, dpiTable(active, values, ys))
         // The active step byte of the table is not always taken (observed on a profile that is not
         // the active one): set it through its own register, as upstream's set_active_dpi_stage.
@@ -637,7 +657,7 @@ func apply(_ change: inout Change, _ d: Dongle, profile: UInt8? = nil) -> Result
         guard buttonIDs.contains(id), id != 0x01, id != 0x02 else { return .failure(.badValue) }
         w = d.write(0x04, 0x01, 0x06, profile: s.profile, [id, b.type, b.a1, b.a2, b.type == 4 ? b.a3 : 0])
     case .dpi(let v):
-        guard (100...32000).contains(v) else { return .failure(.badValue) }
+        guard (dpiMin...d.link.dpiMax).contains(v) else { return .failure(.badValue) }
         let o = 2 + (s.activeStage - 1) * 5
         let lo = UInt8(v & 0xFF), hi = UInt8(v >> 8)
         s.dpi[o..<o + 5] = [UInt8(s.activeStage), lo, hi, lo, hi]
@@ -647,8 +667,8 @@ func apply(_ change: inout Change, _ d: Dongle, profile: UInt8? = nil) -> Result
         }
     case .polling(let c): w = d.write(0x01, 0x09, 0x02, [c])
     case .lod(let t):
-        guard [7, 10, 20].contains(t) else { return .failure(.badValue) }
-        w = d.write(0x07, 0x02, 0x03, profile: s.profile, [0x02, t])
+        guard let enc = encodeLOD(t, d.link.liftOff) else { return .failure(.badValue) }
+        w = d.write(0x07, 0x02, 0x03, profile: s.profile, enc)
     case .angleSnap(let b): w = d.write(0x07, 0x04, 0x02, [b ? 1 : 0])
     case .ripple(let b): w = d.write(0x07, 0x03, 0x02, [b ? 1 : 0])
     case .motionSync(let b): w = d.write(0x07, 0x05, 0x02, [b ? 1 : 0])
@@ -1334,6 +1354,13 @@ func modelSelfTest() -> Bool {
     check(unk.model == nil && unk.name == L("Pulsar (неизвестная модель)", "Pulsar (unknown model)") && !unk.canWrite(allowUntested: true), "unpaired dongle: unknown, never writable")
     check(identify(linkPID: 0x5402, reportedPID: 0x3414).model == nil, "a v1.32 mouse PID is unknown")
     check(identify(linkPID: 0x5402, reportedPID: 0x3401).canWrite(allowUntested: false) && !x2a.canWrite(allowUntested: false) && x2a.canWrite(allowUntested: true), "trust")
+    let xl1 = identify(linkPID: 0x5402, reportedPID: 0x3401), xl8 = identify(linkPID: 0x5403, reportedPID: 0x3401)
+    check(readRegisters(xl1) == [0x0881, 0x0883, 0x0885, 0x0888], "Xlite on 5402: battery, sleep, low power, no dongle LED")
+    check(readRegisters(xl8) == [0x0881, 0x0883, 0x0885, 0x0888, 0x0889], "on 5403: dongle LED too")
+    check(readRegisters(identify(linkPID: 0x5404, reportedPID: 0x3413)).contains(0x0889) == false, "5404 has no LED")
+    check(readRegisters(identify(linkPID: 0x1404, reportedPID: 0)).isEmpty, "14xx: no battery, sleep, low power, LED reads")
+    check(readRegisters(identify(linkPID: 0x3401, reportedPID: 0)) == [0x0881, 0x0883, 0x0885, 0x0888], "Xlite cable unchanged")
+    check(fmtLOD(0) == "?", "unknown lift-off shows ?")
     print(failed == 0 ? "PASS" : "FAILED: \(failed)")
     return failed == 0
 }
@@ -1479,6 +1506,7 @@ func fmtSleep(_ s: Int) -> String {
     return s < 60 ? "\(s) \(sec)" : (s % 60 == 0 ? "\(s / 60) \(min)" : "\(s / 60) \(min) \(s % 60) \(sec)")
 }
 func fmtLOD(_ t: UInt8) -> String {
+    if t == 0 { return "?" }
     let mm = L("мм", "mm")
     if t % 10 == 0 { return "\(t / 10) \(mm)" }
     let v = String(format: "%.1f", Double(t) / 10)
@@ -1513,11 +1541,13 @@ func cli() -> Never {
         }
     }
     if args.contains("--settings") {
-        switch retrying(4, { withDongle { d, _ in readSettings(d) } }) {
-        case .success(let s):
+        switch retrying(4, { withDongle { d, _ in readSettings(d).map { ($0, d.link) } } }) {
+        case .success(let (s, link)):
             print("profile \(s.profile), DPI \(s.activeDPI) (stage \(s.activeStage)/\(s.stageCount)), polling \(fmtPolling(s.polling)), LOD \(fmtLOD(s.lodTenths))")
-            print("motion sync \(s.motionSync), angle snap \(s.angleSnap), ripple \(s.ripple), debounce \(s.debounce) ms, sleep \(s.sleepSeconds) s, low power \(s.lowPower)%")
+            print("motion sync \(s.motionSync), angle snap \(s.angleSnap), ripple \(s.ripple), debounce \(s.debounce) ms"
+                  + (link.hasBattery ? ", sleep \(s.sleepSeconds) s, low power \(s.lowPower)%" : ""))
             print("led effect \(s.ledEffect), brightness \(s.ledBrightness), speed \(s.ledSpeed), stage colour \(s.stageColor)")
+            if let led = s.dongleLED { print("dongle LED \(led)") }
             exit(0)
         case .failure(let e): print("error: \(e.text)"); exit(1)
         }
@@ -1822,6 +1852,14 @@ final class SettingsModel: ObservableObject {
     init(queue: DispatchQueue) { self.queue = queue }
 
     var current: Settings? { profiles[selected] }
+    // The connection's limits, for choices only (the write itself is checked against the live connection in `apply`).
+    var dpiMax: Int { link?.dpiMax ?? 32000 }
+    var dpiStep: Int { link?.dpiStep ?? 10 }
+    /// Lift-off choices of this mouse, plus the value on the mouse when it is not one of them (0 shows as "?").
+    func liftOffOptions(current: UInt8) -> [UInt8] {
+        let c = liftOffChoices(link?.liftOff ?? .tenths)
+        return c.contains(current) ? c : c + [current]
+    }
     /// A macro's name in menus: two macros of one name (a copy a failed save left) get their number, as the list
     /// and the messages name them.
     func macroLabel(_ mac: Macro) -> String {
@@ -2017,7 +2055,7 @@ final class SettingsModel: ObservableObject {
         endTextEditing()
         guard let s = current, s.stageCount < 6 else { return }
         var v = s.steps
-        v.append(min((v.last ?? 400) + 400, 32000))
+        v.append(min((v.last ?? 400) + 400, dpiMax))
         setSteps(v, active: nil)
     }
 
@@ -2537,7 +2575,7 @@ struct SettingsView: View {
                             .frame(width: 70)
                             .textFieldStyle(.roundedBorder)
                         Stepper("", value: Binding(get: { v }, set: { setStep(steps, i, $0, delay: 0.5) }),
-                                in: 100...32000, step: 100)
+                                in: dpiMin...m.dpiMax, step: 100)
                             .labelsHidden()
                         Button { m.removeStep(i, of: steps.count) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
@@ -2557,7 +2595,7 @@ struct SettingsView: View {
                 Divider()
                 Row(label: L("Высота отрыва", "Lift-off distance")) {
                     Picker("", selection: m.profileValue(\.lodTenths, 10, key: "lod", { Change.lod($0) })) {
-                        ForEach([7, 10, 20] as [UInt8], id: \.self) { Text(fmtLOD($0)).tag($0) }
+                        ForEach(m.liftOffOptions(current: s.lodTenths), id: \.self) { Text(fmtLOD($0)).tag($0) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
                 }
             }
@@ -2566,7 +2604,7 @@ struct SettingsView: View {
 
     private func setStep(_ steps: [Int], _ i: Int, _ raw: Int, delay: TimeInterval) {
         var v = steps
-        v[i] = (min(max(raw, 100), 32000) + 5) / 10 * 10   // clamped first: raw + 5 must not overflow (stays 100...32000)
+        v[i] = clampDPI(raw, max: m.dpiMax, step: m.dpiStep)   // clamped first: no overflow
         guard v != steps else { return }   // the field also hands back the shown value (on focus, editing end): no write
         m.setSteps(v, active: nil, delay: delay)
     }
@@ -3583,7 +3621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             addChoice(menu, L("Профиль", "Profile"), "\(s.profile)",
                       (1...max(1, s.profileCount)).map { ("\(L("Профиль", "Profile")) \($0)", UInt8($0) == s.profile, Change.activeProfile(UInt8($0))) })
             addChoice(menu, "DPI", "\(s.activeDPI)" + (s.stageCount > 1 ? " (\(L("ступень", "stage")) \(s.activeStage))" : ""),
-                      [400, 800, 1000, 1200, 1600, 2000, 2400, 3200, 6400].map { ("\($0)", $0 == s.activeDPI, Change.dpi($0)) },
+                      [400, 800, 1000, 1200, 1600, 2000, 2400, 3200, 6400].filter { $0 <= (battery?.link.dpiMax ?? 32000) }.map { ("\($0)", $0 == s.activeDPI, Change.dpi($0)) },
                       extra: NSMenuItem(title: L("Другое…", "Custom…"), action: #selector(customDPI), keyEquivalent: ""))
             let fxNames = [L("Выключена", "Off"), L("Горит", "Steady"), L("Дышит", "Breathing")]
             addChoice(menu, L("Подсветка", "LED"), fxNames[min(Int(s.ledEffect), 2)],
@@ -3656,7 +3694,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func customDPI() {
         let alert = NSAlert()
         alert.messageText = "DPI"
-        alert.informativeText = L("От 100 до 32000, шаг 10", "100 to 32000, step 10")
+        let link = battery?.link
+        let (maxDPI, step) = (link?.dpiMax ?? 32000, link?.dpiStep ?? 10)
+        alert.informativeText = L("От \(dpiMin) до \(maxDPI), шаг \(step)", "\(dpiMin) to \(maxDPI), step \(step)")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 120, height: 24))
         field.stringValue = settings.map { "\($0.activeDPI)" } ?? ""
         alert.accessoryView = field
@@ -3665,8 +3705,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn,
-              let v = Int(field.stringValue.trimmingCharacters(in: .whitespaces)), (100...32000).contains(v) else { return }
-        run(.dpi(v / 10 * 10))
+              let v = Int(field.stringValue.trimmingCharacters(in: .whitespaces)), (dpiMin...maxDPI).contains(v) else { return }
+        run(.dpi(clampDPI(v, max: maxDPI, step: step)))
     }
 
     private func setColorByCharge(_ on: Bool) {

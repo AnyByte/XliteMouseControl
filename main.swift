@@ -1584,8 +1584,12 @@ extension Settings {
 
 /// The 05/04/21 step table: [active step, step count, (index, x lo, x hi, y lo, y hi) per step].
 func dpiTable(_ active: Int, _ xs: [Int], _ ys: [Int]) -> [UInt8] {
-    [UInt8(active), UInt8(xs.count)] + zip(xs, ys).enumerated().flatMap { i, xy in
-        [UInt8(i + 1), UInt8(xy.0 & 0xFF), UInt8(xy.0 >> 8), UInt8(xy.1 & 0xFF), UInt8(xy.1 >> 8)] }
+    var table: [UInt8] = [UInt8(active), UInt8(xs.count)]
+    for (i, (x, y)) in zip(xs, ys).enumerated() {
+        let entry: [UInt8] = [UInt8(i + 1), UInt8(x & 0xFF), UInt8(x >> 8), UInt8(y & 0xFF), UInt8(y >> 8)]
+        table += entry
+    }
+    return table
 }
 
 // MARK: - Settings window model

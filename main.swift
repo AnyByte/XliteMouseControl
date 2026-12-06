@@ -44,7 +44,98 @@ func xliteMatching(_ extra: [String: Any]) -> CFArray {
         extra.merging([kIOHIDVendorIDKey: dongleVID, kIOHIDProductIDKey: pid]) { a, _ in a }
     } as CFArray
 }
-let mouseNames: [Int: String] = [0x3401: "Pulsar Xlite v4", 0x3409: "Pulsar X3", 0x3410: "Pulsar X3"]
+
+// MARK: - Models
+
+/// How a mouse takes the lift-off distance (07/02): tenths of a mm (7, 10, 20) or 1 / 2 mm.
+enum LiftOffKind: Equatable { case tenths, mm }
+
+/// One mouse of Pulsar Fusion 1.0.5.4's list (its my_models.csv). `tested`: confirmed on real hardware by us;
+/// the others are read-only unless the user opts in (see `writeVerdict`).
+struct MouseModel: Equatable {
+    let name: String
+    let pid: Int            // cable PID, also what 01/84 reports behind a dongle
+    let dpiMax: Int
+    let dpiStep: Int
+    let hasBattery: Bool
+    let rightButtons: Bool  // X2A: right side buttons 6 and 7
+    let liftOff: LiftOffKind
+    let tested: Bool
+    /// Button IDs: left, right (read-only), middle, back, forward, DPI, plus the X2A side buttons before the DPI one.
+    var buttonIDs: [UInt8] { rightButtons ? [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0B] : [0x01, 0x02, 0x03, 0x04, 0x05, 0x0B] }
+}
+
+private func wirelessModel(_ name: String, _ pid: Int, right: Bool = false, tested: Bool = false) -> MouseModel {
+    MouseModel(name: name, pid: pid, dpiMax: 32000, dpiStep: 10, hasBattery: true, rightButtons: right, liftOff: .tenths, tested: tested)
+}
+private func wiredModel(_ name: String, _ pid: Int, right: Bool = false) -> MouseModel {
+    MouseModel(name: name, pid: pid, dpiMax: 26000, dpiStep: 50, hasBattery: false, rightButtons: right, liftOff: .mm, tested: false)
+}
+
+let mouseModels: [MouseModel] = [
+    wiredModel("Pulsar Xlite V3 Wired", 0x1401),
+    wiredModel("Pulsar X2 V2 Wired", 0x1402),
+    wiredModel("Pulsar X2H Wired", 0x1403),
+    wiredModel("Pulsar X2A Wired", 0x1404, right: true),
+    wirelessModel("Pulsar Xlite v4", 0x3401, tested: true),
+    wirelessModel("Pulsar X2 V3", 0x3402),
+    wirelessModel("Pulsar X2H V3", 0x3403),
+    wirelessModel("Pulsar X2A V3", 0x3404, right: true),
+    wirelessModel("Pulsar X3", 0x3409),
+    wirelessModel("Pulsar X3 LHD", 0x3410),
+    wirelessModel("Pulsar Feinmann F01", 0x3413),
+]
+func mouseModel(pid: Int) -> MouseModel? { mouseModels.first { $0.pid == pid } }
+
+/// Dongle classes by PID: 5402 1K, 5403 8K with the status LED, 5404 8K without it.
+enum DongleKind: Equatable { case k1, k8LED, k8NoLED }
+func dongleKind(pid: Int) -> DongleKind? {
+    switch pid {
+    case 0x5402: return .k1
+    case 0x5403: return .k8LED
+    case 0x5404: return .k8NoLED
+    default: return nil
+    }
+}
+
+let cablePIDs: [Int] = mouseModels.map { $0.pid }.sorted()
+let donglePIDs = [0x5402, 0x5403, 0x5404]
+/// Every PID the app opens. A whitelist on purpose: Pulsar's v1.32 line (CrazyLight, signature and collab mice,
+/// PIDs 3414, 3415, 3501-3519, 3524-3529, 3601, 3603, 5406, 5407, 5501, 5502, 5504, 5601, 5603, 7501-7510,
+/// 7601-7605, 9502, 9503, 9601) speaks another protocol and our frames might hang their dongles.
+let matchPIDs: [Int] = cablePIDs + donglePIDs
+
+let allPollingRates: [(hz: Int, code: UInt8)] = [(125, 0x01), (250, 0x02), (500, 0x04), (1000, 0x08), (2000, 0x10), (4000, 0x20), (8000, 0x40)]
+/// Polling rates of a connection: 125-1000 Hz on a cable and the 1K dongle, up to 8000 Hz on the 8K dongles.
+func pollingRates(for dongle: DongleKind?) -> [(hz: Int, code: UInt8)] {
+    switch dongle {
+    case .k8LED, .k8NoLED: return allPollingRates
+    case .k1, nil: return Array(allPollingRates.prefix(4))
+    }
+}
+
+let dpiMin = 50
+/// A DPI value in the mouse's range (`dpiMin`...max), rounded to the nearest multiple of `step` (half up).
+func clampDPI(_ raw: Int, max: Int, step: Int) -> Int {
+    let c = Swift.min(Swift.max(raw, dpiMin), max)
+    return Swift.min((c + step / 2) / step * step, max)
+}
+
+/// 07/02 payload for a lift-off in tenths of a mm; nil when the kind cannot take it.
+func encodeLOD(_ tenths: UInt8, _ kind: LiftOffKind) -> [UInt8]? {
+    switch kind {
+    case .tenths: return [7, 10, 20].contains(tenths) ? [0x02, tenths] : nil
+    case .mm: return tenths == 10 ? [0x01, 0x00] : tenths == 20 ? [0x01, 0x01] : nil
+    }
+}
+/// Lift-off in tenths of a mm from a whole 07/82 reply (mode [7], value [8]); nil = a layout we do not know.
+func decodeLOD(_ reply: [UInt8], _ kind: LiftOffKind) -> UInt8? {
+    switch kind {
+    case .tenths: return reply[7] == 2 ? reply[8] : 10   // other modes: treat as 1 mm, like upstream
+    case .mm: return reply[7] == 0 ? 10 : reply[7] == 1 ? 20 : nil
+    }
+}
+func liftOffChoices(_ kind: LiftOffKind) -> [UInt8] { kind == .tenths ? [7, 10, 20] : [10, 20] }
 
 enum HIDError: Error, Equatable {
     case noDongle, writeFailed, asleep, noAnswer, verifyFailed, badValue, macroTooLong, allocateRefused
@@ -220,7 +311,7 @@ func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HID
             continue
         }
         let pid = Int(info[8]) | Int(info[9]) << 8
-        let name = mouseNames[pid] ?? String(format: "Pulsar 3710:%04x", pid)
+        let name = mouseModel(pid: pid)?.name ?? String(format: "Pulsar 3710:%04x", pid)
         let result = body(d, name)
         if once { return result }
         // The wired mouse answered device info: its result is final (other instances of the same
@@ -301,8 +392,6 @@ struct Settings {
         return Int(dpi[o + 1]) | Int(dpi[o + 2]) << 8
     }
 }
-
-let pollingRates: [(hz: Int, code: UInt8)] = [(125, 0x01), (250, 0x02), (500, 0x04), (1000, 0x08)]
 
 func readActiveProfile(_ d: Dongle) -> Result<UInt8, HIDError> {
     d.read(0x02, 0x06, 0x01).flatMap { p in
@@ -1156,6 +1245,39 @@ func macroSelfTest() -> Bool {
     return failed == 0
 }
 
+/// Self-test of the model table and its pure helpers (no hardware): `--model-selftest`.
+func modelSelfTest() -> Bool {
+    var failed = 0
+    func check(_ ok: Bool, _ what: String) {
+        if !ok { failed += 1 }
+        print((ok ? "ok   " : "FAIL ") + what)
+    }
+    check(mouseModels.count == 11 && Set(mouseModels.map { $0.pid }).count == 11, "11 models, unique PIDs")
+    check(mouseModel(pid: 0x3401).map { ($0.name, $0.dpiMax, $0.dpiStep, $0.tested) } ?? ("", 0, 0, false) == ("Pulsar Xlite v4", 32000, 10, true), "Xlite v4 row")
+    check(mouseModels.filter { $0.tested }.map { $0.pid } == [0x3401], "only the Xlite v4 is tested")
+    check(mouseModels.allSatisfy { $0.dpiStep == ($0.dpiMax >= 30000 ? 10 : 50) && $0.liftOff == ($0.dpiMax >= 30000 ? .tenths : .mm) }, "step and lift-off follow DPI max")
+    check(mouseModels.filter { !$0.hasBattery }.map { $0.pid } == [0x1401, 0x1402, 0x1403, 0x1404], "14xx have no battery")
+    check(mouseModel(pid: 0x3404)?.buttonIDs == [1, 2, 3, 4, 5, 6, 7, 0x0B] && mouseModel(pid: 0x1404)?.buttonIDs == [1, 2, 3, 4, 5, 6, 7, 0x0B], "X2A: right buttons 6, 7")
+    check(mouseModel(pid: 0x3401)?.buttonIDs == [1, 2, 3, 4, 5, 0x0B], "Xlite buttons unchanged")
+    check(mouseModel(pid: 0x3414) == nil && mouseModel(pid: 0x5402) == nil, "v1.32 PID and dongle PID are not models")
+    check(dongleKind(pid: 0x5402) == .k1 && dongleKind(pid: 0x5403) == .k8LED && dongleKind(pid: 0x5404) == .k8NoLED && dongleKind(pid: 0x3401) == nil, "dongle kinds")
+    check(matchPIDs == [0x1401, 0x1402, 0x1403, 0x1404, 0x3401, 0x3402, 0x3403, 0x3404, 0x3409, 0x3410, 0x3413, 0x5402, 0x5403, 0x5404], "match list: cables, then dongles")
+    check([0x3414, 0x3415, 0x3501, 0x5406, 0x5501, 0x7501, 0x9601].allSatisfy { !matchPIDs.contains($0) }, "v1.32 never matched")
+    check(pollingRates(for: nil).map { $0.hz } == [125, 250, 500, 1000] && pollingRates(for: .k1).map { $0.hz } == [125, 250, 500, 1000], "1K and cable polling")
+    check(pollingRates(for: .k8LED).map { $0.code } == [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40] && pollingRates(for: .k8NoLED).count == 7, "8K polling")
+    check(clampDPI(32004, max: 32000, step: 10) == 32000 && clampDPI(1234, max: 32000, step: 10) == 1230 && clampDPI(1235, max: 32000, step: 10) == 1240, "DPI clamp step 10")
+    check(clampDPI(26030, max: 26000, step: 50) == 26000 && clampDPI(124, max: 26000, step: 50) == 100 && clampDPI(125, max: 26000, step: 50) == 150, "DPI clamp step 50")
+    check(clampDPI(10, max: 32000, step: 10) == 50 && clampDPI(Int.max, max: 32000, step: 10) == 32000, "DPI clamp min 50, no overflow")
+    check(encodeLOD(7, .tenths) == [0x02, 7] && encodeLOD(20, .tenths) == [0x02, 20] && encodeLOD(15, .tenths) == nil, "lift-off tenths encode")
+    check(encodeLOD(10, .mm) == [0x01, 0x00] && encodeLOD(20, .mm) == [0x01, 0x01] && encodeLOD(7, .mm) == nil, "lift-off mm encode")
+    var r = [UInt8](repeating: 0, count: 64); r[7] = 2; r[8] = 7
+    check(decodeLOD(r, .tenths) == 7 && decodeLOD(r, .mm) == nil, "lift-off decode mode 2")
+    r[7] = 0; check(decodeLOD(r, .mm) == 10 && decodeLOD(r, .tenths) == 10, "mm [7] 0 = 1 mm")
+    r[7] = 1; check(decodeLOD(r, .mm) == 20, "mm [7] 1 = 2 mm")
+    print(failed == 0 ? "PASS" : "FAILED: \(failed)")
+    return failed == 0
+}
+
 func printMacro(_ m: Macro) {
     print("macro \(m.id) \"\(m.name)\" (\(encodeMacro(m.events).count) bytes, \(m.events.count) steps)")
     for e in m.events { print("   \(macroEventText(e))") }
@@ -1302,13 +1424,14 @@ func fmtLOD(_ t: UInt8) -> String {
     let v = String(format: "%.1f", Double(t) / 10)
     return (lang == .ru ? v.replacingOccurrences(of: ".", with: ",") : v) + " " + mm
 }
-func fmtPolling(_ c: UInt8) -> String { pollingRates.first { $0.code == c }.map { "\($0.hz) \(L("Гц", "Hz"))" } ?? String(format: "0x%02x", c) }
+func fmtPolling(_ c: UInt8) -> String { allPollingRates.first { $0.code == c }.map { "\($0.hz) \(L("Гц", "Hz"))" } ?? String(format: "0x%02x", c) }
 
 // MARK: - CLI
 
 func cli() -> Never {
     let args = CommandLine.arguments
     if args.contains("--macro-selftest") { exit(macroSelfTest() ? 0 : 1) }
+    if args.contains("--model-selftest") { exit(modelSelfTest() ? 0 : 1) }
     if args.contains("--macros") {
         switch retrying(3, { withDongle { d, _ in listMacros(d) } }) {
         case .success(let list):
@@ -1390,7 +1513,7 @@ func cli() -> Never {
         let change: Change
         switch kv[0] {
         case "dpi": change = .dpi(num())
-        case "polling": let n = num(); guard let c = pollingRates.first(where: { $0.hz == n })?.code else { exit(2) }; change = .polling(c)
+        case "polling": let n = num(); guard let c = pollingRates(for: .k1).first(where: { $0.hz == n })?.code else { exit(2) }; change = .polling(c)
         case "lod": change = .lod(byte())              // tenths of a mm: 7, 10, 20
         case "angle_snap": change = .angleSnap(num() != 0)
         case "ripple": change = .ripple(num() != 0)
@@ -2427,7 +2550,7 @@ struct SettingsView: View {
             VStack(spacing: 8) {
                 Row(label: L("Частота опроса", "Polling rate")) {
                     Picker("", selection: m.globalValue(\.polling, key: "polling", { Change.polling($0) })) {
-                        ForEach(pollingRates.map { $0.code }, id: \.self) { Text(fmtPolling($0)).tag($0) }
+                        ForEach(pollingRates(for: .k1).map { $0.code }, id: \.self) { Text(fmtPolling($0)).tag($0) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
                 }
                 Divider()

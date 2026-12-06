@@ -472,6 +472,8 @@ func withDongle<T>(once: Bool = false, expect: Int? = nil, _ body: (Dongle, Stri
             if pretendApplies(to: d.link, pm) { d.link = applyPretend(d.link, pm) }
             else { logLine("--pretend-model \(String(pm, radix: 16)) ignored: the connected mouse is \(d.link.name), not the Xlite v4") }
         }
+        // A dongle that reports no mouse (unpaired, or a transient zero) is not another mouse: retryable.
+        if expect != nil, !d.wired, identity.mousePID == 0 { return .failure(.noAnswer) }
         if !mouseExpected(expect, d.link) { return .failure(.mouseChanged) }
         let result = body(d, d.link.name)
         if once { return result }
@@ -502,6 +504,14 @@ func mouseExpected(_ expect: Int?, _ link: Link) -> Bool { expect == nil || expe
 func connectionChanged(from old: Link?, to new: Link) -> Bool {
     guard let o = old else { return false }
     return o.mousePID != new.mousePID || o.linkPID != new.linkPID
+}
+
+/// What a connection change does to the edits still waiting: the same mouse on another connection (cable <-> dongle)
+/// sends them (each keeps its mouse PID, and the write gate still refuses what the new connection cannot take);
+/// another mouse drops them.
+func pendingFate(from old: Link?, to new: Link) -> (flush: Bool, drop: Bool) {
+    guard connectionChanged(from: old, to: new), let o = old else { return (false, false) }
+    return o.mousePID == new.mousePID ? (true, false) : (false, true)
 }
 
 func retrying<T>(_ attempts: Int, _ op: () -> Result<T, HIDError>) -> Result<T, HIDError> {
@@ -1940,6 +1950,8 @@ func modelSelfTest() -> Bool {
         m.linkRead(x2)
         check(m.pendingMice.isEmpty, "window: a connection change drops pending edits instead of sending them")
     }
+    check(pendingFate(from: realXlite, to: identify(linkPID: 0x3401, reportedPID: 0)) == (true, false) && pendingFate(from: x2, to: x2a) == (false, true)
+          && pendingFate(from: x2, to: x2) == (false, false) && pendingFate(from: nil, to: x2) == (false, false), "window: same mouse on another connection sends its edits, another mouse drops them")
     check(mouseExpected(nil, x2) && mouseExpected(0x3402, x2) && !mouseExpected(0x3404, x2) && mouseExpected(0x3401, realXlite), "expected mouse: nil accepts any, another mouse is refused")
     // withDongle falls through only to the same device: a failed body is final for another connection or another mouse.
     check(mayFallThrough(after: nil, linkPID: 0x5403, mousePID: nil) && mayFallThrough(after: (0x5402, 0x3401), linkPID: 0x5402, mousePID: nil)
@@ -2471,8 +2483,7 @@ final class SettingsModel: ObservableObject {
     private var polling = false
     private var monitor: Any?
     private var loaded = false
-    private var keepMouseNotice = false   // the load that follows "a different mouse" must leave its notice on screen
-
+    
     init(queue: DispatchQueue) { self.queue = queue }
 
     var current: Settings? { profiles[selected] }
@@ -2483,9 +2494,9 @@ final class SettingsModel: ObservableObject {
     var viewOnly: Bool { !(link?.canWrite(allowUntested: allowUntested) ?? false) }
     /// Macro writes stay off for every untested mouse, opt-in or not.
     var macrosWritable: Bool { !restoring && link?.trusted == true }
-    /// "A different mouse is connected" goes with the next successful load or write (and with the window opening).
-    func clearMouseNotice(force: Bool = false) {
-        if keepMouseNotice && !force { return }
+    /// "A different mouse is connected" goes with the next successful write and with the window opening, not with the
+    /// reload that follows the refusal (several refused edits each reload).
+    func clearMouseNotice() {
         if notice == HIDError.mouseChanged.text { notice = nil }
     }
     func refreshSnapshotFlag() {
@@ -2543,9 +2554,11 @@ final class SettingsModel: ObservableObject {
     /// came from means every cached value, the choices, the restore state and the edits still waiting are the old
     /// mouse's. They go; an open window reads the new mouse (a closed one does when it opens).
     func linkRead(_ l: Link) {
-        let changed = connectionChanged(from: link, to: l)
+        let old = link
+        let changed = connectionChanged(from: old, to: l)
         link = l
         guard changed else { return }
+        if pendingFate(from: old, to: l).flush { flushPending() }   // the same mouse on another connection keeps its edits
         forgetMouse()
         colorByCharge = colorByChargeOn(mousePID: l.mousePID)
         refreshSnapshotFlag()
@@ -2587,8 +2600,12 @@ final class SettingsModel: ObservableObject {
                 case .success(let (name, a, s, link)):
                     self.error = nil
                     self.mouseName = name
-                    if connectionChanged(from: self.link, to: link) { self.forgetMouse(); self.loadMacros() }   // another mouse: nothing cached or waiting is its
-                    if self.keepMouseNotice { self.keepMouseNotice = false } else { self.clearMouseNotice() }
+                    if connectionChanged(from: self.link, to: link) {   // another mouse: nothing cached or waiting is its
+                        if pendingFate(from: self.link, to: link).flush { self.flushPending() }
+                        self.forgetMouse()
+                        if self.inFlight > 0 { self.stale.insert(s.profile) }   // the flushed edits are behind this read
+                        self.loadMacros()
+                    }
                     self.link = link
                     self.colorByCharge = colorByChargeOn(mousePID: link.mousePID)
                     self.refreshSnapshotFlag()
@@ -2668,6 +2685,13 @@ final class SettingsModel: ObservableObject {
         pending = [:]
     }
 
+    /// A write of this window was refused because another mouse answers: say so, forget the old mouse's data, read the new one.
+    private func mouseChangedRefusal() {
+        notice = HIDError.mouseChanged.text
+        forgetMouse()
+        reload()
+    }
+
     /// Another mouse or connection than the window's data came from: nothing cached or half-entered is the new one's.
     private func forgetMouse() {
         dropPending()
@@ -2711,10 +2735,7 @@ final class SettingsModel: ObservableObject {
                         self.stale.insert(profile)
                     }
                 case .failure(.mouseChanged):
-                    self.notice = HIDError.mouseChanged.text
-                    self.keepMouseNotice = true   // the reload below must not clear it at once
-                    self.forgetMouse()
-                    self.reload()
+                    self.mouseChangedRefusal()
                 case .failure(let e):
                     self.error = e.text
                     self.failed.insert(profile)
@@ -2884,6 +2905,7 @@ final class SettingsModel: ObservableObject {
             }
             DispatchQueue.main.async {
                 self.macroBusy = false
+                if case .failure(.mouseChanged) = r { self.mouseChangedRefusal(); done(r); return }
                 // A stale list would show a macro that is gone, or miss the one just saved: re-read it whatever the outcome.
                 if case .failure(.macroCopyLeft(let id)) = r { self.macroCopies.insert(id) }   // before the list, which prunes it
                 // The id of a copy reported as left may have been handed out again to this (successful) save.
@@ -2922,6 +2944,7 @@ final class SettingsModel: ObservableObject {
             }
             DispatchQueue.main.async {
                 self.macroBusy = false
+                if case .failure(.mouseChanged) = r { self.mouseChangedRefusal(); done(r); return }
                 if let fresh { self.setMacroList(fresh) } else { self.macrosLoaded = false; self.loadMacros() }
                 self.pendingRun = self.pendingRun.filter { $0.value != id }   // "run N times" of a deleted macro
                 self.profiles = [:]               // bindings may have been reset on any profile
@@ -3943,7 +3966,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
         retitle()
         if !open {
-            model.clearMouseNotice(force: true)
+            model.clearMouseNotice()
             model.reload()
             model.startPolling()
         }

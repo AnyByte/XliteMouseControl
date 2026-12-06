@@ -460,13 +460,14 @@ func retrying<T>(_ attempts: Int, _ op: () -> Result<T, HIDError>) -> Result<T, 
 
 struct Battery {
     var link: Link
-    var percent: Int
+    var percent: Int?   // nil: the mouse has no battery (a wired-only model); its presence is the 01/84 answer
     var charging: Bool
     var name: String { link.name }
     var wired: Bool { link.wired }
 }
 
 func readBattery(_ d: Dongle, _ name: String) -> Result<Battery, HIDError> {
+    if !d.link.hasBattery { return .success(Battery(link: d.link, percent: nil, charging: false)) }
     switch d.read(0x08, 0x01, 0x01) {
     case .failure(let e): return .failure(e)
     case .success(let r):
@@ -1573,6 +1574,96 @@ func macroSelfTest() -> Bool {
 }
 
 /// Self-test of the model table and its pure helpers (no hardware): `--model-selftest`.
+// MARK: - Text dumps and diagnostics
+
+/// The `--settings` text: the active profile's values and the global registers (no sleep/low power without a battery).
+func settingsLines(_ s: Settings, _ link: Link) -> [String] {
+    var out = ["profile \(s.profile), DPI \(s.activeDPI) (stage \(s.activeStage)/\(s.stageCount)), polling \(fmtPolling(s.polling)), LOD \(fmtLOD(s.lodTenths))"]
+    out.append("motion sync \(s.motionSync), angle snap \(s.angleSnap), ripple \(s.ripple), debounce \(s.debounce) ms"
+               + (link.hasBattery ? ", sleep \(s.sleepSeconds) s, low power \(s.lowPower)%" : ""))
+    out.append("led effect \(s.ledEffect), brightness \(s.ledBrightness), speed \(s.ledSpeed), stage colour \(s.stageColor)")
+    if let led = s.dongleLED { out.append("dongle LED \(led)") }
+    return out
+}
+
+/// The `--profiles` text: every profile's buttons, DPI steps, lift-off and LED. `raw` (diagnostics) adds the
+/// lift-off reply bytes as the mouse sent them.
+func profileLines(_ d: Dongle, raw: Bool = false) -> Result<[String], HIDError> {
+    var lines: [String] = []
+    let active: UInt8, count: Int
+    switch readActiveProfile(d) { case .success(let v): active = v; case .failure(let e): return .failure(e.readError) }
+    switch readProfileCount(d) { case .success(let v): count = v; case .failure(let e): return .failure(e.readError) }
+    lines.append("profiles on the mouse: \(count)")
+    for n in UInt8(1)...UInt8(max(count, 1)) {
+        let s: Settings
+        switch readSettings(d, profile: n, buttons: true) { case .success(let v): s = v; case .failure(let e): return .failure(e.readError) }
+        let btn = d.link.buttonIDs.map { id -> String in
+            let b = s.buttons[id]!
+            return String(format: "%02x: %02x %02x %02x", id, b.type, b.a1, b.a2)
+        }.joined(separator: " | ")
+        let steps = (0..<s.stageCount).map { i -> String in
+            let o = 2 + i * 5
+            return "\(Int(s.dpi[o + 1]) | Int(s.dpi[o + 2]) << 8)"
+        }.joined(separator: ", ")
+        var colours: [String] = []
+        for st in UInt8(1)...UInt8(max(s.stageCount, 1)) {
+            switch readStageColor(d, profile: n, stage: st) {
+            case .success(let c): colours.append(String(format: "%02x%02x%02x", c[0], c[1], c[2]))
+            case .failure: colours.append("------")   // a gap keeps the others in their place
+            }
+        }
+        lines.append("profile \(n)\(n == active ? " (active)" : ""): buttons \(btn)")
+        lines.append("   DPI steps [\(steps)] active step \(s.activeStage), LOD \(fmtLOD(s.lodTenths)), LED effect \(s.ledEffect) brightness \(s.ledBrightness) speed \(s.ledSpeed), stage colours \(colours.joined(separator: " "))")
+        if raw { lines.append(String(format: "   lift-off raw %02x %02x", s.lodRaw.first ?? 0, s.lodRaw.last ?? 0)) }
+    }
+    return .success(lines)
+}
+
+/// The last `n` non-empty lines of a text.
+func logTail(_ text: String, _ n: Int) -> [String] {
+    Array(text.split(separator: "\n").map(String.init).filter { !$0.isEmpty }.suffix(n))
+}
+
+/// What a user pastes into an issue: app and macOS versions, the mouse's answers (or why there are none), the log tail.
+func diagnosticsText(header: [String], mouse: Result<[String], HIDError>, log: [String]) -> String {
+    var out = header
+    switch mouse {
+    case .success(let lines): out += lines
+    case .failure(let e): out.append("mouse: no answer (\(e.text))")
+    }
+    out.append("log (last \(log.count) lines):")
+    out += log
+    return out.joined(separator: "\n") + "\n"
+}
+
+func logFileURL() -> URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/XliteMouseControl.log") }
+
+/// Diagnostics of the connected mouse. Runs on the HID queue. Reads only; never the serial (01/8F).
+func collectDiagnostics() -> String {
+    let header = ["XliteMouseControl \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")",
+                  "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"]
+    let mouse = retrying(3) { withDongle(once: true) { d, _ -> Result<[String], HIDError> in
+        let l = d.link
+        var lines: [String] = []
+        let kind = l.dongle.map { $0 == .k1 ? "1K" : $0 == .k8LED ? "8K" : "8K, no LED" }
+        lines.append("connection: " + (kind.map { "dongle 3710:\(String(format: "%04x", l.linkPID)) (\($0))" } ?? "cable 3710:\(String(format: "%04x", l.linkPID))"))
+        lines.append("mouse: \(String(format: "%04x", l.mousePID)) \(l.name), \(l.trusted ? "tested" : "untested"), untested-mice opt-in \(allowUntestedMice() ? "on" : "off")")
+        if case .success(let f) = d.read(0x01, 0x07, 0x04), f.count >= 10 {
+            lines.append("firmware 01/87: " + f[6..<10].map { String(format: "%02x", $0) }.joined(separator: " "))
+        }
+        switch readSettings(d) { case .success(let s): lines += settingsLines(s, l); case .failure(let e): lines.append("settings: \(e.text)") }
+        switch profileLines(d, raw: true) { case .success(let p): lines += p; case .failure(let e): lines.append("profiles: \(e.text)") }
+        return .success(lines)
+    } }
+    let log = (try? String(contentsOf: logFileURL(), encoding: .utf8)).map { logTail($0, 50) } ?? []
+    return diagnosticsText(header: header, mouse: mouse, log: log)
+}
+
+func copyToPasteboard(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+}
+
 func modelSelfTest() -> Bool {
     var failed = 0
     func check(_ ok: Bool, _ what: String) {
@@ -1612,6 +1703,12 @@ func modelSelfTest() -> Bool {
     let xl1 = identify(linkPID: 0x5402, reportedPID: 0x3401), xl8 = identify(linkPID: 0x5403, reportedPID: 0x3401)
     check(readRegisters(xl1) == [0x0881, 0x0883, 0x0885, 0x0888], "Xlite on 5402: battery, sleep, low power, no dongle LED")
     check(readRegisters(xl8) == [0x0881, 0x0883, 0x0885, 0x0888, 0x0889], "on 5403: dongle LED too")
+    check(logTail("a\nb\n\nc\n", 2) == ["b", "c"], "log tail skips empty lines")
+    let diag = diagnosticsText(header: ["app 9.9"], mouse: .failure(.asleep), log: ["l1"])
+    check(diag.contains("app 9.9") && diag.contains(HIDError.asleep.text) && diag.contains("l1"), "diagnostics without an answering mouse")
+    var w = Settings(); w.dpi = [1, 1, 1, 0x90, 0x01, 0x90, 0x01] + [UInt8](repeating: 0, count: 25); w.lodTenths = 10
+    check(!settingsLines(w, identify(linkPID: 0x1401, reportedPID: 0)).joined().contains("sleep"), "no sleep line without battery")
+    check(settingsLines(w, identify(linkPID: 0x3401, reportedPID: 0)).joined().contains("sleep"), "Xlite keeps its sleep line")
     check(factoryButtons[0x06] == ButtonBinding(type: 1, a1: 4, a2: 0) && factoryButtons[0x07] == ButtonBinding(type: 1, a1: 5, a2: 0), "X2A right buttons default to Back/Forward")
     check(pollingChoices(identify(linkPID: 0x3401, reportedPID: 0), current: 0x40) == [0x01, 0x02, 0x04, 0x08, 0x40], "8000 Hz from an 8K dongle stays shown on the cable")
     check(pollingChoices(xl8, current: 0x40) == [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40], "8K list")
@@ -1845,53 +1942,22 @@ func cli() -> Never {
     }
     if args.contains("--once") {
         switch retrying(4, { withDongle(readBattery) }) {
-        case .success(let b): print("\(b.name): \(b.percent)%\(b.charging ? " (charging)" : "")"); exit(0)
+        case .success(let b): print("\(b.name)" + (b.percent.map { ": \($0)%" } ?? "") + (b.charging ? " (charging)" : "")); exit(0)
         case .failure(let e): print("error: \(e.text)"); exit(1)
         }
     }
+    if args.contains("--diagnostics") { print(collectDiagnostics(), terminator: ""); exit(0) }
     if args.contains("--settings") {
         switch retrying(4, { withDongle { d, _ in readSettings(d).map { ($0, d.link) } } }) {
         case .success(let (s, link)):
-            print("profile \(s.profile), DPI \(s.activeDPI) (stage \(s.activeStage)/\(s.stageCount)), polling \(fmtPolling(s.polling)), LOD \(fmtLOD(s.lodTenths))")
-            print("motion sync \(s.motionSync), angle snap \(s.angleSnap), ripple \(s.ripple), debounce \(s.debounce) ms"
-                  + (link.hasBattery ? ", sleep \(s.sleepSeconds) s, low power \(s.lowPower)%" : ""))
-            print("led effect \(s.ledEffect), brightness \(s.ledBrightness), speed \(s.ledSpeed), stage colour \(s.stageColor)")
-            if let led = s.dongleLED { print("dongle LED \(led)") }
+            settingsLines(s, link).forEach { print($0) }
             exit(0)
         case .failure(let e): print("error: \(e.text)"); exit(1)
         }
     }
     if args.contains("--profiles") {
-        // All five profiles: buttons, DPI steps, lift-off, LED (and the colour of every stage).
-        let r = retrying(4) { withDongle { d, _ -> Result<[String], HIDError> in
-            var lines: [String] = []
-            let active: UInt8, count: Int
-            switch readActiveProfile(d) { case .success(let v): active = v; case .failure(let e): return .failure(e.readError) }
-            switch readProfileCount(d) { case .success(let v): count = v; case .failure(let e): return .failure(e.readError) }
-            lines.append("profiles on the mouse: \(count)")
-            for n in UInt8(1)...UInt8(count) {
-                let s: Settings
-                switch readSettings(d, profile: n, buttons: true) { case .success(let v): s = v; case .failure(let e): return .failure(e.readError) }
-                let btn = d.link.buttonIDs.map { id -> String in
-                    let b = s.buttons[id]!
-                    return String(format: "%02x: %02x %02x %02x", id, b.type, b.a1, b.a2)
-                }.joined(separator: " | ")
-                let steps = (0..<s.stageCount).map { i -> String in
-                    let o = 2 + i * 5
-                    return "\(Int(s.dpi[o + 1]) | Int(s.dpi[o + 2]) << 8)"
-                }.joined(separator: ", ")
-                var colours: [String] = []
-                for st in UInt8(1)...UInt8(max(s.stageCount, 1)) {
-                    switch readStageColor(d, profile: n, stage: st) {
-                    case .success(let c): colours.append(String(format: "%02x%02x%02x", c[0], c[1], c[2]))
-                    case .failure: colours.append("------")   // a gap keeps the others in their place
-                    }
-                }
-                lines.append("profile \(n)\(n == active ? " (active)" : ""): buttons \(btn)")
-                lines.append("   DPI steps [\(steps)] active step \(s.activeStage), LOD \(fmtLOD(s.lodTenths)), LED effect \(s.ledEffect) brightness \(s.ledBrightness) speed \(s.ledSpeed), stage colours \(colours.joined(separator: " "))")
-            }
-            return .success(lines)
-        } }
+        // All profiles: buttons, DPI steps, lift-off, LED (and the colour of every stage).
+        let r = retrying(4) { withDongle { d, _ in profileLines(d) } }
         switch r {
         case .success(let lines): lines.forEach { print($0) }; exit(0)
         case .failure(let e): print("error: \(e.text)"); exit(1)
@@ -2191,6 +2257,16 @@ final class SettingsModel: ObservableObject {
     func refreshSnapshotFlag() {
         guard let l = link, l.model?.tested == false else { hasSnapshot = false; return }
         hasSnapshot = latestSnapshot(mousePID: l.mousePID) != nil
+    }
+    /// "Copy diagnostics": collected on the HID queue, copied, confirmed as a notice.
+    func copyDiagnostics() {
+        queue.async(group: hidJobs) {
+            let text = collectDiagnostics()
+            DispatchQueue.main.async {
+                copyToPasteboard(text)
+                self.notice = L("Диагностика скопирована", "Diagnostics copied")
+            }
+        }
     }
     /// "Restore saved settings": the latest snapshot of this mouse, written back. `done`: labels that failed, or the error.
     func restore(done: @escaping ([String]?, HIDError?) -> Void) {
@@ -2759,6 +2835,13 @@ struct SettingsView: View {
                 } else if m.loading {
                     ProgressView().padding(40)
                 }
+                HStack {
+                    Spacer()
+                    Button(L("Скопировать диагностику", "Copy diagnostics")) { m.copyDiagnostics() }
+                        .buttonStyle(.link).font(.callout)
+                        .help(L("Для сообщения об ошибке или неизвестной мыши: версии, ответы мыши и конец журнала", "For a bug report or an unknown mouse: versions, the mouse's answers and the log tail"))
+                }
+                .padding(.horizontal, 4)
             }
             .padding(20)
             .background(GeometryReader { p in Color.clear.preference(key: ContentHeightKey.self, value: p.size.height) })
@@ -2776,8 +2859,10 @@ struct SettingsView: View {
                 Text(m.battery?.name ?? m.mouseName ?? "Pulsar").font(.title3.weight(.semibold))
                 HStack(spacing: 14) {
                     if let b = m.battery {
-                        Label("\(b.percent) %" + (b.charging ? " · " + L("заряжается", "charging") : ""),
-                              systemImage: b.charging ? "bolt.fill" : "battery.100")
+                        if let pct = b.percent {
+                            Label("\(pct) %" + (b.charging ? " · " + L("заряжается", "charging") : ""),
+                                  systemImage: b.charging ? "bolt.fill" : "battery.100")
+                        }
                     }
                     if !m.connection.isEmpty { Label(m.connection, systemImage: m.battery?.wired == true ? "cable.connector" : "dot.radiowaves.left.and.right") }
                 }
@@ -3029,12 +3114,14 @@ struct SettingsView: View {
                 Text("\(Int(brightness.wrappedValue.rounded())) %").monospacedDigit().frame(width: 44, alignment: .trailing)
             }
             Spacer(minLength: 12)
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(L("Цвет по заряду", "Colour shows charge"))
-                Text(L("Для активного профиля", "For the active profile")).font(.caption).foregroundColor(.secondary)
+            if m.link?.hasBattery ?? true {
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(L("Цвет по заряду", "Colour shows charge"))
+                    Text(L("Для активного профиля", "For the active profile")).font(.caption).foregroundColor(.secondary)
+                }
+                Toggle("", isOn: Binding(get: { m.colorByCharge }, set: { m.setColorByCharge($0) }))
+                    .labelsHidden().toggleStyle(.switch)
             }
-            Toggle("", isOn: Binding(get: { m.colorByCharge }, set: { m.setColorByCharge($0) }))
-                .labelsHidden().toggleStyle(.switch)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -3078,6 +3165,7 @@ struct SettingsView: View {
                         ForEach(menuList([0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20], Int(g.debounce)), id: \.self) { Text("\($0) \(L("мс", "ms"))").tag(UInt8($0)) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
                 }
+                if m.link?.hasBattery ?? true {
                 Divider()
                 Row(label: L("Сон через", "Sleep after")) {
                     Picker("", selection: m.globalValue(\.sleepSeconds, key: "sleep", { Change.sleep($0) })) {
@@ -3089,6 +3177,7 @@ struct SettingsView: View {
                     Picker("", selection: m.globalValue(\.lowPower, key: "lowpower", { Change.lowPower($0) })) {
                         ForEach(menuList([5, 10, 15, 20, 25, 30], Int(g.lowPower)), id: \.self) { Text("\($0) %").tag(UInt8($0)) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
+                }
                 }
             }
         }
@@ -3568,7 +3657,7 @@ let hidJobs = DispatchGroup()
 
 /// Visibility decisions go to ~/Library/Logs/XliteMouseControl.log (one line each).
 func logLine(_ msg: String) {
-    let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/XliteMouseControl.log")
+    let url = logFileURL()
     let f = DateFormatter()
     f.dateFormat = "yyyy-MM-dd HH:mm:ss"
     let line = "\(f.string(from: Date())) \(msg)\n"
@@ -3582,6 +3671,7 @@ func logLine(_ msg: String) {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let queue = DispatchQueue(label: "xlite-mouse-control.hid")
+    private var diagnosticsCopiedAt: Date?   // the menu confirms a copy for a minute
     private var watcher: IOHIDManager?
     private var battery: Battery?
     private var settings: Settings?
@@ -3838,7 +3928,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh(quick: false) }
             }
         case 0x07 where b.count >= 3:
-            if var bat = battery {
+            if var bat = battery, bat.percent != nil {
                 bat.charging = b[1] != 0
                 bat.percent = min(Int(b[2]), 100)
                 battery = bat
@@ -3929,10 +4019,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             if live?.profile == p { var c = cur; c.stageColor = [255, 255, 255]; s = c }
                         }
                         // Battery as LED colour, written only when the colour bucket changes.
-                        if writable, colorByCharge, var cur = s ?? known, cur.ledEffect != 0 {
+                        if writable, colorByCharge, let pct = b.percent, var cur = s ?? known, cur.ledEffect != 0 {
                             // In the charge colour now or after this write (a half-done one too): white again when turned off.
                             if !chargePainted().contains(cur.profile) { setChargePainted(cur.profile, true) }
-                            let c = batteryColor(b.percent)
+                            let c = batteryColor(pct)
                             // Another profile than the last painted one may have gained steps while inactive. Nothing painted
                             // yet since launch: steps may have been added while the app was not running, so read every
                             // stage's colour (reads only; a write per launch would be wasted when they all match).
@@ -3946,7 +4036,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             paintChecked = true
                             if c != cur.stageColor || newStages() {
                                 if case .success = writeStageColor(d, cur, c) {
-                                    logLine("led colour \(c) for \(b.percent)%")
+                                    logLine("led colour \(c) for \(pct)%")
                                     cur.stageColor = c
                                     s = cur
                                 } else {
@@ -3976,7 +4066,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if brightnessRestored { self.model.outsideChange() }
                     self.updatedAt = Date()
                     self.render()
-                    if !self.visible { logLine("shown: \(b.percent)% (\(quick ? "probe" : "poll"))") }
+                    if !self.visible { logLine("shown: \(b.percent.map { "\($0)%" } ?? b.name) (\(quick ? "probe" : "poll"))") }
                     self.visible = true
                     self.schedule(Self.visibleInterval)
                 case .failure(let e):
@@ -4006,8 +4096,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         syncWindow()
         guard let b = battery, let button = item.button else { return }
         var attrs: [NSAttributedString.Key: Any] = [.font: NSFont.menuBarFont(ofSize: 0)]
-        if b.percent <= 15 && !b.charging { attrs[.foregroundColor] = NSColor.systemRed }
-        button.attributedTitle = NSAttributedString(string: " \(b.percent)%" + (b.charging ? "⚡" : ""), attributes: attrs)
+        guard let pct = b.percent else { button.attributedTitle = NSAttributedString(string: ""); return }   // no battery: icon only
+        if pct <= 15 && !b.charging { attrs[.foregroundColor] = NSColor.systemRed }
+        button.attributedTitle = NSAttributedString(string: " \(pct)%" + (b.charging ? "⚡" : ""), attributes: attrs)
     }
 
     // MARK: Menu
@@ -4046,8 +4137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(disabled(L("Пошевели мышью и попробуй ещё раз", "Move the mouse and try again")))
             menu.addItem(.separator())
         }
+        if let at = diagnosticsCopiedAt, Date().timeIntervalSince(at) < 60 {
+            menu.addItem(disabled(L("Диагностика скопирована", "Diagnostics copied")))
+            menu.addItem(.separator())
+        }
         if let b = battery {
-            menu.addItem(disabled("\(b.name) — \(b.percent)%\(b.charging ? L(", заряжается", ", charging") : "")"))
+            menu.addItem(disabled(b.percent.map { "\(b.name) — \($0)%\(b.charging ? L(", заряжается", ", charging") : "")" } ?? b.name))
         }
         let sig = disabled(signalText())
         signalItem = sig   // updated live from the 1 s signal reports while the menu is open
@@ -4087,6 +4182,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let refreshItem = NSMenuItem(title: L("Обновить", "Refresh"), action: #selector(refreshAll), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
+        let diagItem = NSMenuItem(title: L("Скопировать диагностику", "Copy diagnostics"), action: #selector(copyDiagnostics), keyEquivalent: "")
+        diagItem.target = self
+        menu.addItem(diagItem)
         let langMenu = NSMenu()
         for (code, title) in [("system", L("Как в системе", "System")), ("en", "English"), ("ru", "Русский")] {
             let i = NSMenuItem(title: title, action: #selector(pickLanguage(_:)), keyEquivalent: "")
@@ -4131,6 +4229,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         parent.submenu = sub
         menu.addItem(parent)
+    }
+
+    @objc private func copyDiagnostics() {
+        queue.async(group: hidJobs) {
+            let text = collectDiagnostics()
+            DispatchQueue.main.async {
+                copyToPasteboard(text)
+                logLine("diagnostics copied")
+                self.diagnosticsCopiedAt = Date()
+            }
+        }
     }
 
     @objc private func pick(_ sender: NSMenuItem) {

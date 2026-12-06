@@ -20,27 +20,41 @@
 ---
 
 XliteBattery is a small menu bar app for the **Pulsar Xlite v4 Wireless** on the stock
-1K dongle (`3710:5402`). It shows the charge next to a mouse icon and lets you change the
+1K dongle (`3710:5402`) or on its USB cable (`3710:3401`). It shows the charge next to a mouse icon and lets you change the
 mouse settings without the vendor software.
 
 > [!IMPORTANT]
-> Only the Xlite v4 with the 1K dongle is tested and supported. Other mice and the 4K/8K
+> Only the Xlite v4 on the 1K dongle or its USB cable is tested and supported. Other mice and the 4K/8K
 > dongles are not supported, and support for them is not planned.
 
 <p align="center">
-  <img src="docs/menu.png" width="288" alt="XliteBattery menu: battery, signal and mouse settings">
+  <img src="docs/menu.png" width="302" alt="XliteBattery menu: battery, signal, profile, DPI and LED">
+</p>
+
+<p align="center">
+  <img src="docs/window.png" width="760" alt="Settings window: profiles, button bindings, DPI steps, global settings and LED">
+</p>
+
+<p align="center">
+  <img src="docs/macros.png" width="376" alt="Macros sheet: the mouse's macros with Edit and Delete">
+  <img src="docs/macro-editor.png" width="376" alt="Macro editor: steps, delays, repeat selection and Save to mouse">
 </p>
 
 ## ✨ Features
 
 | | |
 |---|---|
-| 🔋 **Battery in the menu bar** | Charge level with a charging mark. The icon appears only while the dongle is plugged in and the mouse is awake. |
+| 🔋 **Battery in the menu bar** | Charge level with a charging mark. The icon appears only while the mouse is reachable (dongle plugged in and mouse awake, or mouse on the USB cable). |
 | 📶 **Live signal quality** | Link quality in the menu, updated every second while the menu is open. |
-| 🖱️ **Mouse settings** | DPI, polling rate, lift-off distance, motion sync, angle snapping, ripple control, debounce, sleep timer, power-saving threshold. Every change is read back and verified. |
+| 🪟 **Settings window** | **Settings…** (⌘,) opens a Liquid Glass window with all the mouse's profiles (as many as the mouse reports): pick a profile, make it active, and edit it without the vendor software. Every change is read back and verified. |
+| 🖱️ **Buttons** | Remap the wheel click, both side buttons and the DPI button per profile: mouse buttons, back/forward, double-click, scroll up/down, DPI cycle/up/down, Profile+/Profile− (next/previous, wraps around), media keys, a keyboard shortcut recorded from the keyboard, or off. Buttons can run macros (repeat while held, toggle repeat, or run N times); bindings made in the vendor software are shown by name and kept. |
+| 🎬 **Macros** | **Macros…** in the window's top bar lists the mouse's on-mouse macros and creates, edits and deletes them by hand, no recording: key presses (with modifiers), mouse clicks, scroll steps and delays (0-65535 ms), up to 1000 steps and a 25-character name, byte-compatible with Pulsar Fusion. Every save is read back and compared. An edit is written as a new copy first; only after it reads back do the buttons that used the macro move to it (on all profiles) and the old copy go, so a failed save normally leaves the macro and its buttons as they were (if the mouse drops out halfway through, the app says what was left: a spare copy to delete, or both versions on the buttons). Deleting a macro resets the buttons that used it on all profiles. |
+| 🎯 **DPI steps and lift-off** | One to six DPI steps per profile with the active one marked, and the lift-off distance. |
+| ⚙️ **All profiles** | Polling rate, motion sync, angle snapping, ripple control, debounce, sleep timer, power-saving threshold. |
 | 💡 **Side LED** | Off, steady or breathing, brightness down to barely visible, and an optional mode where the LED colour shows the charge from red to green. The mouse resets brightness after every sleep; the app puts yours back as soon as it wakes up. |
+| ⚡ **Quick settings in the menu** | Profile, DPI and LED effect/brightness right in the menu bar menu, next to the battery and signal quality. |
 | 🌍 **English and Russian** | Follows the system language by default (Russian if the system is Russian, English otherwise); switch it in the menu under Language. |
-| ⌨️ **CLI** | `--once`, `--settings` and `--set key=value` for scripts and debugging. |
+| ⌨️ **CLI** | `--once`, `--settings`, `--profiles`, `--macros` and `--set key=value` for scripts and debugging. |
 
 ## 📦 Install
 
@@ -81,7 +95,10 @@ XliteBattery.app/Contents/MacOS/XliteBattery --set dpi=1600    # write and verif
 ```
 
 Keys for `--set`: `dpi`, `polling`, `lod`, `angle_snap`, `ripple`, `motion_sync`,
-`debounce`, `sleep`, `low_power`, `led`, `led_brightness`, `led_charge`.
+`debounce`, `sleep`, `low_power`, `led`, `led_brightness`, `led_charge`, `active_profile`,
+`steps` (`active:dpi,dpi,...`) and `button` (`id,type,a1,a2` in hex; type 04, run a macro N times, adds the count: `id,04,lo,hi,count`). Add `--profile N` to
+write per-profile settings (buttons, DPI steps, lift-off, LED) to another profile;
+`--profiles` dumps all profiles.
 
 ## 🚀 Releases
 
@@ -95,7 +112,8 @@ git tag v1.2.3 && git push origin v1.2.3
 ## 🔌 Protocol
 
 The dongle speaks the Fusion2/Sonix protocol: 64-byte feature reports without a report ID
-on USB interface 3. The register map comes from
+on USB interface 3. The mouse on its cable answers the same frames on its own interface 3;
+while it is wired the app talks to it directly, since the dongle has no radio link then. The register map comes from
 [pulsar-mouse-linux](https://github.com/packerlschupfer/pulsar-mouse-linux) and
 [mousectl](https://github.com/D3m0nZOnFire/mousectl).
 

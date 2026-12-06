@@ -265,6 +265,7 @@ enum HIDError: Error, Equatable {
     case readOnly               // an untested or unknown mouse: view-only unless the user opted in (see writeVerdict)
     case notSupported           // this mouse, dongle or register cannot take that write
     case snapshotFailed         // the backup before the first change to an untested mouse could not be saved
+    case mouseChanged           // the window's edit was made for another mouse than the one answering now
 
     /// A failed read as the user sees it: the error keeps its text ("asleep" tells them to wake the mouse), but a
     /// reply in the wrong shape or for another register (.badValue, "invalid value") is about no input of theirs.
@@ -292,6 +293,8 @@ enum HIDError: Error, Equatable {
         case .readOnly: return L("Эта мышь не проверена, её настройки только для просмотра. Разрешить изменения можно в окне настроек",
                                  "This mouse is untested, its settings are view-only. You can allow changes in the Settings window")
         case .notSupported: return L("Эта мышь или донгл так не умеет", "This mouse or dongle does not support that")
+        case .mouseChanged: return L("Подключена другая мышь, изменение не записано. Настройки перечитаны",
+                                     "A different mouse is connected, the change was not written. The settings were re-read")
         case .snapshotFailed: return L("Не удалось сохранить резервную копию настроек, ничего не изменено",
                                        "Could not save a backup of the settings; nothing was changed")
         case .macroCopyLeft(let id): return L("Не удалось сохранить, и на мыши могла остаться недописанная копия (№\(id)): она ни к чему не привязана, если она есть в списке, удали её. Остальные макросы и кнопки не тронуты",
@@ -331,8 +334,9 @@ final class Dongle {
     private func get() -> [UInt8]? {
         var buf = [UInt8](repeating: 0, count: 64)
         var len: CFIndex = 64
+        // Readers index up to [38]: a short reply is a failed read, never a crash.
         guard IOHIDDeviceGetReport(device, kIOHIDReportTypeFeature, 0, &buf, &len) == kIOReturnSuccess,
-              len >= 8 else { return nil }
+              len == 64 else { return nil }
         return Array(buf[0..<len])
     }
 
@@ -441,7 +445,9 @@ func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HID
         let config = all.filter { interfaceNumber($0) == 3 }
         candidates += config.isEmpty ? Array(all) : Array(config)
     }
+    var failedOn: (linkPID: Int, mousePID: Int)? = nil  // the device whose body failed: its result is final for any other device
     for (i, dev) in candidates.enumerated() {
+        if !mayFallThrough(after: failedOn, linkPID: productID(dev), mousePID: nil) { continue }
         let d = Dongle(dev, linkPID: productID(dev))
         // Mouse ID: the dongle answers with the paired mouse's (no radio round trip).
         guard case .success(let info) = d.read(0x01, 0x04, 0x04, timeout: 0.5) else {
@@ -458,6 +464,7 @@ func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HID
             }
         }
         d.link = identify(linkPID: productID(dev), reportedPID: pid)
+        if !mayFallThrough(after: failedOn, linkPID: d.link.linkPID, mousePID: d.link.mousePID) { continue }
         if let pm = pretendModel {
             if pretendApplies(to: d.link, pm) { d.link = applyPretend(d.link, pm) }
             else { logLine("--pretend-model \(String(pm, radix: 16)) ignored: the connected mouse is \(d.link.name), not the Xlite v4") }
@@ -468,10 +475,26 @@ func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HID
         // device are still tried). The dongle would only say "asleep" while the cable is in and
         // would mask errors such as verifyFailed.
         if d.wired, !candidates[(i + 1)...].contains(where: { cablePIDs.contains(productID($0)) }) { return result }
-        if case .failure(let e) = result { lastError = e; continue }
+        if case .failure(let e) = result { lastError = e; failedOn = (d.link.linkPID, d.link.mousePID); continue }
         return result
     }
     return .failure(lastError)
+}
+
+/// May `withDongle` go on to the next candidate after a body failed? Only to another interface instance of the same
+/// device (same connection PID and, once identified, the same mouse): a device that answered identification has its
+/// result final, so a failed edit never lands on a different mouse (another model on a cable or behind another dongle).
+/// `after` nil: nothing has failed yet. `mousePID` nil: the candidate is not identified yet (only its connection PID is known).
+func mayFallThrough(after failed: (linkPID: Int, mousePID: Int)?, linkPID: Int, mousePID: Int?) -> Bool {
+    guard let f = failed else { return true }
+    return f.linkPID == linkPID && (mousePID == nil || mousePID == f.mousePID)
+}
+
+/// The window's cached settings belong to the connection it last read; another mouse or another connection
+/// (cable, dongle) makes every cached value stale.
+func connectionChanged(from old: Link?, to new: Link) -> Bool {
+    guard let o = old else { return false }
+    return o.mousePID != new.mousePID || o.linkPID != new.linkPID
 }
 
 func retrying<T>(_ attempts: Int, _ op: () -> Result<T, HIDError>) -> Result<T, HIDError> {
@@ -479,7 +502,7 @@ func retrying<T>(_ attempts: Int, _ op: () -> Result<T, HIDError>) -> Result<T, 
     for _ in 1..<max(attempts, 2) where attempts > 1 {
         switch result {
         case .success, .failure(.noDongle), .failure(.badValue), .failure(.verifyFailed), .failure(.macroTooLong), .failure(.allocateRefused), .failure(.macroNoFreeID),
-             .failure(.readOnly), .failure(.notSupported), .failure(.snapshotFailed): return result
+             .failure(.readOnly), .failure(.notSupported), .failure(.snapshotFailed), .failure(.mouseChanged): return result
         default: break
         }
         Thread.sleep(forTimeInterval: 0.5)
@@ -1013,9 +1036,19 @@ func restoreChanges(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?, have:
     if global(\.debounce) { out.append((nil, .debounce(s.debounce))) }
     if link.hasBattery, let sl = s.sleepSeconds, global(\.sleepSeconds) { out.append((nil, .sleep(sl))) }
     if link.hasBattery, let lp = s.lowPower, global(\.lowPower) { out.append((nil, .lowPower(lp))) }
-    if link.dongle == .k8LED, let led = s.dongleLED, global(\.dongleLED) { out.append((nil, .dongleLED(led))) }
+    // The dongle LED is per profile and written under the mouse's active one: the active profile goes first, so the
+    // value lands on the baseline's profile (and the verify read, which uses that profile, compares like with like).
+    // A `have` of another active profile read another profile's LED: write it regardless.
     if global(\.activeProfile) { out.append((nil, .activeProfile(s.activeProfile))) }
+    if link.dongle == .k8LED, let led = s.dongleLED, global(\.dongleLED) || have?.activeProfile != s.activeProfile { out.append((nil, .dongleLED(led))) }
     return out
+}
+
+/// Baseline items a restore on this connection cannot compare (the dongle LED is read and written on the 5403 only).
+/// They count as "still differs": a baseline is deleted only when everything in it was checked.
+func restoreUnchecked(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?) -> [String] {
+    onlyProfile == nil && s.dongleLED != nil && link.dongle != .k8LED
+        ? [L("Светодиод донгла: на этом подключении не проверен", "dongle LED: not checked on this connection")] : []
 }
 
 /// Labels of the items that differ ("profile 5: lift-off", "polling"), without repeats, in order.
@@ -1040,7 +1073,8 @@ func restoreSnapshot(_ d: Dongle, _ s: MouseSnapshot, onlyProfile: UInt8?) -> Re
     }
     // What still differs is what failed, whatever the writes' own read-backs said.
     switch takeSnapshot(d, onlyProfile: onlyProfile) {
-    case .success(let after): return .success(restoreLabels(restoreChanges(s, d.link, onlyProfile: onlyProfile, have: after)))
+    case .success(let after):
+        return .success(restoreLabels(restoreChanges(s, d.link, onlyProfile: onlyProfile, have: after)) + restoreUnchecked(s, d.link, onlyProfile: onlyProfile))
     case .failure(let e): return .failure(e)
     }
 }
@@ -1873,6 +1907,20 @@ func modelSelfTest() -> Bool {
     check(restoreLabels(diff5) == ["profile 5: lift-off", "profile 5: LED brightness", "profile 5: button 04"], "restore one profile: only the three items that differ")
     let diffAll = restoreChanges(sx, x2, onlyProfile: nil, have: changedNow)
     check(restoreLabels(diffAll) == ["profile 5: lift-off", "profile 5: LED brightness", "profile 5: button 04", "polling", "active profile"] && diffAll.last?.change.isActiveProfile == true && !diffAll.contains { $0.profile == 1 }, "restore all: untouched profile 1 and the equal globals are not written, the active profile only if it differs")
+    // Dongle LED: written after the active profile (it lands on the baseline's profile), also when another profile was active.
+    func indexOf(_ ch: [(profile: UInt8?, change: Change)], _ f: (Change) -> Bool) -> Int? { ch.firstIndex { f($0.change) } }
+    let ledAfter = restoreChanges(sx, x2a, onlyProfile: nil, have: changedNow)
+    check((indexOf(ledAfter) { $0.isActiveProfile } ?? 99) < (indexOf(ledAfter, isDongleLED) ?? -1), "restore: the active profile is restored before the dongle LED")
+    check(indexOf(restoreChanges(sx, x2a, onlyProfile: nil, have: sameNow), isDongleLED) == nil, "restore: the dongle LED is not rewritten when nothing differs")
+    // A baseline with a dongle LED is only fully checked on a connection that reads it.
+    check(restoreUnchecked(sx, x2, onlyProfile: nil).count == 1 && restoreUnchecked(sx, x2a, onlyProfile: nil).isEmpty && restoreUnchecked(sx, x2, onlyProfile: 5).isEmpty
+          && restoreUnchecked(snapWith(sx) { $0.dongleLED = nil }, x2, onlyProfile: nil).isEmpty, "restore: unchecked dongle LED keeps the baseline (cable or 5402 only)")
+    // withDongle falls through only to the same device: a failed body is final for another connection or another mouse.
+    check(mayFallThrough(after: nil, linkPID: 0x5403, mousePID: nil) && mayFallThrough(after: (0x5402, 0x3401), linkPID: 0x5402, mousePID: nil)
+          && mayFallThrough(after: (0x5402, 0x3401), linkPID: 0x5402, mousePID: 0x3401), "fall-through: nothing failed yet, or another instance of the same device")
+    check(!mayFallThrough(after: (0x3402, 0x3402), linkPID: 0x3401, mousePID: nil) && !mayFallThrough(after: (0x5402, 0x3401), linkPID: 0x5403, mousePID: nil)
+          && !mayFallThrough(after: (0x5402, 0x3401), linkPID: 0x5402, mousePID: 0x3402) && !mayFallThrough(after: (0x5402, 0x3401), linkPID: 0x3401, mousePID: 0x3401), "fall-through: no other mouse or connection after a body failed")
+    check(!connectionChanged(from: nil, to: x2) && !connectionChanged(from: x2, to: x2) && connectionChanged(from: x2, to: x2a) && connectionChanged(from: realXlite, to: x2), "window: a mouse or connection change makes the cache stale")
     check(restoreChanges(sx, x2, onlyProfile: 5, have: snapWith(sx) { $0.profiles.removeAll { $0.profile == 5 } }).count == restoreChanges(sx, x2, onlyProfile: 5).count, "restore: a profile missing on the mouse is written whole")
     check(restoreChanges(sx, x2, onlyProfile: 5, have: snapWith(sx) { $0.profiles[1].buttons["04"] = [4, 1, 0, 9] }).count == 1 && restoreChanges(snapWith(sx) { $0.profiles[1].buttons["04"] = [4, 1, 0, 2] }, x2, onlyProfile: 5, have: snapWith(sx) { $0.profiles[1].buttons["04"] = [4, 1, 0, 9] }).count == 1, "restore: a button differs by type and arguments, the run count only for type 04")
     // Lift-off verified against the raw reply, never against a decode that fills gaps.
@@ -2461,6 +2509,17 @@ final class SettingsModel: ObservableObject {
     /// Full reload: the active profile and the globals first, other profiles when selected.
     /// `keepSelected` (Retry): read the profile on screen instead of switching to the active one (once a first
     /// load worked; before that `selected` is only the default).
+    /// The connection of the latest battery read (the menu's): another mouse or cable/dongle than the window's data
+    /// came from means every cached value, the choices and the restore state are the old mouse's: read it all again.
+    func linkRead(_ l: Link) {
+        let changed = connectionChanged(from: link, to: l)
+        link = l
+        guard changed else { return }
+        colorByCharge = colorByChargeOn(mousePID: l.mousePID)
+        refreshSnapshotFlag()
+        reload()
+    }
+
     func reload(keepSelected: Bool = false) {
         let want = keepSelected && loaded ? selected : nil
         flushPending()   // edits still in their pause go first: the load queued below reads what they wrote
@@ -2493,6 +2552,7 @@ final class SettingsModel: ObservableObject {
                 case .success(let (name, a, s, link)):
                     self.error = nil
                     self.mouseName = name
+                    if connectionChanged(from: self.link, to: link) { self.profiles = [:]; self.macrosLoaded = false }   // another mouse: nothing cached is its
                     self.link = link
                     self.colorByCharge = colorByChargeOn(mousePID: link.mousePID)
                     self.refreshSnapshotFlag()
@@ -2563,11 +2623,17 @@ final class SettingsModel: ObservableObject {
 
     private func submit(_ profile: UInt8, _ change: Change) {
         let isActive = profile == active
+        let expected = link?.mousePID   // the mouse this window's values were read from
         inFlight += 1
         queue.async(group: hidJobs) {
             var c = change   // resolved on the first read, kept for the retries
             var pid = 0
-            let r = retrying(3) { withDongle { d, _ in pid = d.link.mousePID; return apply(&c, d, profile: profile) } }
+            let r = retrying(3) { withDongle { d, _ -> Result<Settings, HIDError> in
+                pid = d.link.mousePID
+                // Another mouse answers than the one on screen (swapped since the last read): its edit is not written.
+                if let e = expected, e != pid { return .failure(.mouseChanged) }
+                return apply(&c, d, profile: profile)
+            } }
             if case .success = r { rememberBrightness(change, profile: profile, global: isActive, mousePID: pid) }
             DispatchQueue.main.async {
                 self.inFlight -= 1
@@ -2587,6 +2653,11 @@ final class SettingsModel: ObservableObject {
                         // also sets the brightness): read the profile once the writes are done.
                         self.stale.insert(profile)
                     }
+                case .failure(.mouseChanged):
+                    self.notice = HIDError.mouseChanged.text
+                    self.stale = []
+                    self.failed = []
+                    self.reload()
                 case .failure(let e):
                     self.error = e.text
                     self.failed.insert(profile)
@@ -4124,7 +4195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Header data of the settings window: battery and connection.
     private func syncWindow() {
         model.battery = battery
-        if let l = battery?.link { model.link = l }
+        if let l = battery?.link { model.linkRead(l) }
         model.connection = battery?.wired == true ? L("USB-кабель", "USB cable")
             : (signal.map { Date().timeIntervalSince(signalAt) < 5 ? "\(L("Сигнал", "Signal")) \($0) %" : "" } ?? "")
     }

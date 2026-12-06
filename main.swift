@@ -137,6 +137,13 @@ func decodeLOD(_ reply: [UInt8], _ kind: LiftOffKind) -> UInt8? {
 }
 func liftOffChoices(_ kind: LiftOffKind) -> [UInt8] { kind == .tenths ? [7, 10, 20] : [10, 20] }
 
+/// Polling codes to offer for `link`: its own list, plus `current` at the end when it is a known code outside it
+/// (8000 Hz set on an 8K dongle, now on a cable): shown as it is, never rewritten silently.
+func pollingChoices(_ link: Link, current: UInt8) -> [UInt8] {
+    let codes = link.pollingRates.map { $0.code }
+    return codes.contains(current) || !allPollingRates.contains(where: { $0.code == current }) ? codes : codes + [current]
+}
+
 /// What one connection is: the PID we talk to, the mouse behind it (nil = not in the table), the dongle class
 /// (nil = the mouse's own cable). Built per operation by `withDongle`; everything the app may do over this
 /// connection (trust, DPI range, polling list, button IDs) is read from it, never from a cached copy.
@@ -476,9 +483,6 @@ struct ButtonBinding: Equatable {
     var a3: UInt8 = 0
     static func == (l: ButtonBinding, r: ButtonBinding) -> Bool { l.type == r.type && l.a1 == r.a1 && l.a2 == r.a2 }
 }
-/// Button IDs of the mouse. Left and right are shown read-only so nobody locks out their clicks.
-let buttonIDs: [UInt8] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x0B]
-
 struct Settings {
     var profile: UInt8 = 1
     var dpi: [UInt8] = []        // [active stage, stage count, (index, x lo, x hi, y lo, y hi) × 6]
@@ -583,7 +587,7 @@ func readSettings(_ d: Dongle, profile only: UInt8? = nil, buttons: Bool = false
         s.stageColor = try readStageColor(d, profile: s.profile, stage: 1).get()
         if buttons {
             // Answer: echoed button ID [7], then type [8], a1 [9], a2 [10].
-            for id in buttonIDs {
+            for id in d.link.buttonIDs {
                 let b = try d.readButton(id, profile: s.profile).get()
                 guard b[7] == id else { return .failure(.badValue) }
                 s.buttons[id] = ButtonBinding(type: b[8], a1: b[9], a2: b[10], a3: b[11])
@@ -745,7 +749,7 @@ func apply(_ change: inout Change, _ d: Dongle, profile: UInt8? = nil) -> Result
             if case .failure(let err) = d.write(0x05, 0x01, 0x02, profile: s.profile, [UInt8(active)]) { return .failure(err) }
         }
     case .button(let id, let b):
-        guard buttonIDs.contains(id), id != 0x01, id != 0x02 else { return .failure(.badValue) }
+        guard d.link.buttonIDs.contains(id), id != 0x01, id != 0x02 else { return .failure(.badValue) }
         w = d.write(0x04, 0x01, 0x06, profile: s.profile, [id, b.type, b.a1, b.a2, b.type == 4 ? b.a3 : 0])
     case .dpi(let v):
         guard (dpiMin...d.link.dpiMax).contains(v) else { return .failure(.badValue) }
@@ -1403,7 +1407,8 @@ func saveMacro(_ d: Dongle, _ m: Macro, existing: [Macro], progress: ((Double) -
 let factoryButtons: [UInt8: ButtonBinding] = [
     0x01: ButtonBinding(type: 1, a1: 1, a2: 0), 0x02: ButtonBinding(type: 1, a1: 2, a2: 0),
     0x03: ButtonBinding(type: 1, a1: 3, a2: 0), 0x04: ButtonBinding(type: 1, a1: 4, a2: 0),
-    0x05: ButtonBinding(type: 1, a1: 5, a2: 0), 0x0B: ButtonBinding(type: 9, a1: 3, a2: 0)]
+    0x05: ButtonBinding(type: 1, a1: 5, a2: 0), 0x06: ButtonBinding(type: 1, a1: 4, a2: 0),
+    0x07: ButtonBinding(type: 1, a1: 5, a2: 0), 0x0B: ButtonBinding(type: 9, a1: 3, a2: 0)]
 
 /// Every button bound to a macro by type 04, 05 or 06, on every profile the mouse reports (the count is read
 /// here, never taken from a cached copy that may be short). Read errors keep their text ("asleep" tells the
@@ -1413,7 +1418,7 @@ func macroRefs(_ d: Dongle) -> Result<[MacroRef], HIDError> {
     switch readProfileCount(d, exact: true) { case .success(let n): profiles = n; case .failure(let e): return .failure(e.readError) }
     var found: [MacroRef] = []
     for p in 1...max(profiles, 1) {
-        for b in buttonIDs {
+        for b in d.link.buttonIDs {
             switch d.readButton(b, profile: UInt8(p)) {
             case .failure(let e): return .failure(e.readError)
             case .success(let r):
@@ -1607,6 +1612,10 @@ func modelSelfTest() -> Bool {
     let xl1 = identify(linkPID: 0x5402, reportedPID: 0x3401), xl8 = identify(linkPID: 0x5403, reportedPID: 0x3401)
     check(readRegisters(xl1) == [0x0881, 0x0883, 0x0885, 0x0888], "Xlite on 5402: battery, sleep, low power, no dongle LED")
     check(readRegisters(xl8) == [0x0881, 0x0883, 0x0885, 0x0888, 0x0889], "on 5403: dongle LED too")
+    check(factoryButtons[0x06] == ButtonBinding(type: 1, a1: 4, a2: 0) && factoryButtons[0x07] == ButtonBinding(type: 1, a1: 5, a2: 0), "X2A right buttons default to Back/Forward")
+    check(pollingChoices(identify(linkPID: 0x3401, reportedPID: 0), current: 0x40) == [0x01, 0x02, 0x04, 0x08, 0x40], "8000 Hz from an 8K dongle stays shown on the cable")
+    check(pollingChoices(xl8, current: 0x40) == [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40], "8K list")
+    check(pollingChoices(xl1, current: 0x08) == [0x01, 0x02, 0x04, 0x08], "1K list")
     check(readRegisters(identify(linkPID: 0x5404, reportedPID: 0x3413)).contains(0x0889) == false, "5404 has no LED")
     check(readRegisters(identify(linkPID: 0x1404, reportedPID: 0)).isEmpty, "14xx: no battery, sleep, low power, LED reads")
     check(readRegisters(identify(linkPID: 0x3401, reportedPID: 0)) == [0x0881, 0x0883, 0x0885, 0x0888], "Xlite cable unchanged")
@@ -1863,7 +1872,7 @@ func cli() -> Never {
             for n in UInt8(1)...UInt8(count) {
                 let s: Settings
                 switch readSettings(d, profile: n, buttons: true) { case .success(let v): s = v; case .failure(let e): return .failure(e.readError) }
-                let btn = buttonIDs.map { id -> String in
+                let btn = d.link.buttonIDs.map { id -> String in
                     let b = s.buttons[id]!
                     return String(format: "%02x: %02x %02x %02x", id, b.type, b.a1, b.a2)
                 }.joined(separator: " | ")
@@ -1920,7 +1929,8 @@ func cli() -> Never {
         let change: Change
         switch kv[0] {
         case "dpi": change = .dpi(num())
-        case "polling": let n = num(); guard let c = pollingRates(for: .k1).first(where: { $0.hz == n })?.code else { exit(2) }; change = .polling(c)
+        case "polling": let n = num(); guard let c = allPollingRates.first(where: { $0.hz == n })?.code else { print("usage: --set polling=125|250|500|1000|2000|4000|8000"); exit(2) }; change = .polling(c)
+        case "dongle_led": change = .dongleLED(byte())   // 1 connection status, 2 battery warning only
         case "lod": change = .lod(byte())              // tenths of a mm: 7, 10, 20
         case "angle_snap": change = .angleSnap(num() != 0)
         case "ripple": change = .ripple(num() != 0)
@@ -2705,7 +2715,9 @@ struct SettingsView: View {
 
     private let buttonRows: [(id: UInt8, ru: String, en: String)] = [
         (0x03, "Нажатие колеса", "Wheel click"), (0x04, "Боковая задняя", "Side rear"),
-        (0x05, "Боковая передняя", "Side front"), (0x0B, "Кнопка DPI", "DPI button"),
+        (0x05, "Боковая передняя", "Side front"),
+        (0x06, "Правая боковая задняя", "Right side rear"), (0x07, "Правая боковая передняя", "Right side front"),
+        (0x0B, "Кнопка DPI", "DPI button"),
     ]
 
     var body: some View {
@@ -2863,7 +2875,7 @@ struct SettingsView: View {
                     }
                     if r.0 == 1 { Divider() }
                 }
-                ForEach(Array(buttonRows.enumerated()), id: \.offset) { _, r in
+                ForEach(Array(buttonRows.filter { (m.link?.buttonIDs ?? [0x01, 0x02, 0x03, 0x04, 0x05, 0x0B]).contains($0.id) }.enumerated()), id: \.offset) { _, r in
                     Divider()
                     buttonRow(r.id, L(r.ru, r.en), s.buttons[r.id] ?? ButtonBinding(type: 0, a1: 0, a2: 0))
                 }
@@ -3038,10 +3050,23 @@ struct SettingsView: View {
             VStack(spacing: 8) {
                 Row(label: L("Частота опроса", "Polling rate")) {
                     Picker("", selection: m.globalValue(\.polling, key: "polling", { Change.polling($0) })) {
-                        ForEach(pollingRates(for: .k1).map { $0.code }, id: \.self) { Text(fmtPolling($0)).tag($0) }
+                        ForEach(m.link.map { pollingChoices($0, current: g.polling) } ?? pollingRates(for: nil).map { $0.code }, id: \.self) { Text(fmtPolling($0)).tag($0) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
                 }
                 Divider()
+                if m.link?.dongle == .k8LED, let led = g.dongleLED {
+                    Row(label: L("Индикатор донгла", "Dongle LED")) {
+                        Picker("", selection: Binding(get: { led }, set: { v in
+                            m.globals.dongleLED = v
+                            m.commit("global.dongleled", profile: m.selected, .dongleLED(v))
+                        })) {
+                            ForEach(menuList([1, 2], Int(led)), id: \.self) { v in
+                                Text(v == 1 ? L("Состояние связи", "Connection status") : v == 2 ? L("Только низкий заряд", "Battery warning only") : String(format: "0x%02x", v)).tag(UInt8(v))
+                            }
+                        }.labelsHidden().pickerStyle(.menu).fixedSize()
+                    }
+                    Divider()
+                }
                 Row(label: "Motion sync") { Toggle("", isOn: m.globalValue(\.motionSync, key: "msync", { Change.motionSync($0) })).labelsHidden().toggleStyle(.switch) }
                 Divider()
                 Row(label: "Angle snapping") { Toggle("", isOn: m.globalValue(\.angleSnap, key: "snap", { Change.angleSnap($0) })).labelsHidden().toggleStyle(.switch) }

@@ -1,5 +1,10 @@
-// XliteMouseControl: menu bar battery level and settings of the Pulsar Xlite v4 Wireless behind
-// its 1K dongle (3710:5402) or on its USB cable (3710:3401); other mice are out of scope.
+// XliteMouseControl: menu bar battery level and settings of Pulsar Fusion mice on their USB cable or behind a
+// Pulsar dongle. Mice (cable PID, all 3710:xxxx): Xlite v4 3401 (the only tested one), X2 V3 3402, X2H V3 3403,
+// X2A V3 3404, X3 3409, X3 LHD 3410, Feinmann F01 3413, and the wired-only Xlite V3 1401, X2 V2 1402, X2H 1403,
+// X2A 1404 (no battery). Dongles: 5402 (1K), 5403 (8K, status LED), 5404 (8K, no LED). Pulsar's v1.32 line
+// (CrazyLight, signature, collab) is never opened. Trust: the Xlite v4 is writable; every other model is read-only
+// until the user's opt-in (defaults key allowUntestedMice, set by the banner button), with a snapshot before the first
+// write and a restore (`writeVerdict` is the single gate, tested by --model-selftest).
 // The icon is shown only while the mouse answers (it sleeps after its idle timer).
 //
 // Protocol: Fusion2/Sonix 64-byte feature reports (no report ID) on the vendor interface
@@ -10,7 +15,11 @@
 // until it was replugged (2026-11-17).
 //
 // CLI for checks: --once (battery), --settings (dump), --profiles (all profiles), --set key=value
-// [--profile N] (write + verify), --macros (dump), --macro-selftest, --macro-test-write, --settings-window (open the settings window at launch).
+// [--profile N] (write + verify; polling 125-8000, dongle_led=1|2), --macros (dump), --diagnostics (report for an issue),
+// --restore [--profile N] (write the latest snapshot back), --macro-selftest, --model-selftest, --macro-bind-test,
+// --macro-test-write [--slow], --settings-window (open the settings window at launch), --macros-sheet (with it: open the
+// macros sheet), and the test aid --pretend-model <hex PID> (the connected mouse reports as another table model; writes
+// whose encoding differs from the Xlite's are refused).
 
 import Cocoa
 import SwiftUI

@@ -5,7 +5,7 @@
 <h1 align="center">XliteMouseControl</h1>
 
 <p align="center">
-  Battery, DPI, buttons, macros and LED of the Pulsar Xlite v4 Wireless from the macOS menu bar. A Pulsar Fusion alternative for Mac.
+  Battery, DPI, buttons, macros and LED of Pulsar Fusion mice (tested on the Xlite v4 Wireless) from the macOS menu bar. A Pulsar Fusion alternative for Mac.
 </p>
 
 <p align="center">
@@ -19,13 +19,38 @@
 
 ---
 
-XliteMouseControl is a small menu bar app for the **Pulsar Xlite v4 Wireless** on the stock
-1K dongle (`3710:5402`) or on its USB cable (`3710:3401`). It shows the charge next to a mouse icon and lets you change the
-mouse settings without the vendor software.
+XliteMouseControl is a small menu bar app for **Pulsar Fusion mice**: it recognises the 11 models Pulsar Fusion 1.0.5.4
+lists, on their USB cable or behind the 1K dongle (`3710:5402`) and the 8K dongles (`3710:5403`, `3710:5404`). It shows the
+charge next to a mouse icon and lets you change the mouse settings without the vendor software.
 
 > [!IMPORTANT]
-> Only the Xlite v4 on the 1K dongle or its USB cable is tested and supported. Other mice and the 4K/8K
-> dongles are not supported, and support for them is not planned.
+> Only the **Pulsar Xlite v4 Wireless** (on the 1K dongle or its cable) is tested. The other ten models use the same
+> commands as Fusion but are **experimental**: the app shows them read-only until you press "I understand the risks,
+> allow changes" in the settings window banner. Before the first change it saves your current settings, and
+> "Restore saved settings" in the top bar puts them back. Macros stay view-only on those mice.
+
+| Model | Cable | Dongles | Status |
+|---|---|---|---|
+| Pulsar Xlite v4 | `3401` | `5402`, `5403` | tested |
+| Pulsar X2 V3 | `3402` | `5402`, `5403` | experimental |
+| Pulsar X2H V3 | `3403` | `5402`, `5403` | experimental |
+| Pulsar X2A V3 (right side buttons) | `3404` | `5402`, `5403` | experimental |
+| Pulsar X3 | `3409` | `5402`, `5403` | experimental |
+| Pulsar X3 LHD | `3410` | `5402`, `5403` | experimental |
+| Pulsar Feinmann F01 | `3413` | `5402`, `5403`, `5404` | experimental |
+| Pulsar Xlite V3 Wired | `1401` | none (wired only, no battery) | experimental |
+| Pulsar X2 V2 Wired | `1402` | none (wired only, no battery) | experimental |
+| Pulsar X2H Wired | `1403` | none (wired only, no battery) | experimental |
+| Pulsar X2A Wired (right side buttons) | `1404` | none (wired only, no battery) | experimental |
+
+The 8K dongles unlock polling rates up to 8000 Hz; `5403` also has a status LED setting. The CrazyLight, signature and
+collab mice (Pulsar software v1.32) speak another protocol and are not supported: use Pulsar's software for them.
+The consent for experimental mice is a global setting of the app; to take it back run
+`defaults delete org.anybyte.xlite-mouse-control allowUntestedMice`.
+
+**Reporting a mouse:** menu bar menu, **Copy diagnostics** (or the link at the bottom of the settings window), then paste
+the text into a GitHub issue. It holds the app and macOS versions, the connection, the mouse model, its firmware and settings
+as the app reads them, and the end of the log; no serial number.
 
 <p align="center">
   <img src="docs/menubar.png" width="405" alt="Menu bar: the mouse icon with its charge, 91%">
@@ -58,7 +83,7 @@ mouse settings without the vendor software.
 | 💡 **Side LED** | Off, steady or breathing, brightness down to barely visible, and an optional mode where the LED colour shows the charge from red to green. The mouse resets brightness after every sleep; the app puts yours back as soon as it wakes up. |
 | ⚡ **Quick settings in the menu** | Profile, DPI and LED effect/brightness right in the menu bar menu, next to the battery and signal quality. |
 | 🌍 **English and Russian** | Follows the system language by default (Russian if the system is Russian, English otherwise); switch it in the menu under Language. |
-| ⌨️ **CLI** | `--once`, `--settings`, `--profiles`, `--macros` and `--set key=value` for scripts and debugging. |
+| ⌨️ **CLI** | `--once`, `--settings`, `--profiles`, `--macros`, `--diagnostics` and `--set key=value` for scripts and debugging. |
 
 ## 📦 Install
 
@@ -102,11 +127,12 @@ XliteMouseControl.app/Contents/MacOS/XliteMouseControl --settings        # dump 
 XliteMouseControl.app/Contents/MacOS/XliteMouseControl --set dpi=1600    # write and verify
 ```
 
-Keys for `--set`: `dpi`, `polling`, `lod`, `angle_snap`, `ripple`, `motion_sync`,
+Keys for `--set`: `dpi`, `polling` (125-1000 Hz; 2000, 4000 and 8000 Hz on the 8K dongles), `lod`, `angle_snap`, `ripple`, `motion_sync`,
 `debounce`, `sleep`, `low_power`, `led`, `led_brightness`, `led_charge`, `active_profile`,
-`steps` (`active:dpi,dpi,...`) and `button` (`id,type,a1,a2` in hex; type 04, run a macro N times, adds the count: `id,04,lo,hi,count`). Add `--profile N` to
+`dongle_led` (`1` connection status, `2` battery warning only; 5403 dongle), `steps` (`active:dpi,dpi,...`) and `button` (`id,type,a1,a2` in hex; type 04, run a macro N times, adds the count: `id,04,lo,hi,count`). Add `--profile N` to
 write per-profile settings (buttons, DPI steps, lift-off, LED) to another profile;
-`--profiles` dumps all profiles.
+`--profiles` dumps all profiles. `--restore [--profile N]` writes the latest saved snapshot of the connected
+mouse back, `--diagnostics` prints the report for an issue, and `--model-selftest` checks the model table and the write gate.
 
 ## 🚀 Releases
 
@@ -120,7 +146,8 @@ git tag v1.2.3 && git push origin v1.2.3
 ## 🔌 Protocol
 
 The dongle speaks the Fusion2/Sonix protocol: 64-byte feature reports without a report ID
-on USB interface 3. The mouse on its cable answers the same frames on its own interface 3;
+on USB interface 3. Every Fusion model uses the same frames; behind a dongle, `01/84` names the mouse (its cable PID).
+The mouse on its cable answers the same frames on its own interface 3;
 while it is wired the app talks to it directly, since the dongle has no radio link then. The register map comes from
 [pulsar-mouse-linux](https://github.com/packerlschupfer/pulsar-mouse-linux) and
 [mousectl](https://github.com/D3m0nZOnFire/mousectl).

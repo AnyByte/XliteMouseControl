@@ -28,6 +28,10 @@ mouse settings without the vendor software.
 > dongles are not supported, and support for them is not planned.
 
 <p align="center">
+  <img src="docs/menubar.png" width="405" alt="Menu bar: the mouse icon with its charge, 91%">
+</p>
+
+<p align="center">
   <img src="docs/menu.png" width="302" alt="XliteMouseControl menu: battery, signal, profile, DPI and LED">
 </p>
 

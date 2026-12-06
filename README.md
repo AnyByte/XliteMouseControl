@@ -50,8 +50,8 @@ collab mice (Pulsar software v1.32) speak another protocol and are not supported
 The consent for experimental mice is a global setting of the app; to take it back run
 `defaults delete org.anybyte.xlite-mouse-control allowUntestedMice`.
 
-**Reporting a mouse:** menu bar menu, **Copy diagnostics** (or the link at the bottom of the settings window), then paste
-the text into a GitHub issue. It holds the app and macOS versions, the connection, the mouse model, its firmware and settings
+**Reporting a mouse:** menu bar menu, **About XliteMouseControl**, then **Copy diagnostics** (or **Report an issue**, which
+copies the same text and opens the issues page: paste it into the issue). The text holds the app and macOS versions, the connection, the mouse model, its firmware and settings
 as the app reads them, and the end of the log; no serial number.
 
 <p align="center">

@@ -1737,6 +1737,12 @@ func collectDiagnostics() -> String {
     return diagnosticsText(header: header, mouse: mouse, log: log)
 }
 
+/// The connected mouse for the About window: its name and how it is attached. Runs on the HID queue; nil if nothing answers.
+func connectedMouseSummary() -> (name: String, dongle: Bool, pid: Int)? {
+    if case .success(let r) = withDongle(once: true, { d, _ in .success((d.link.name, d.link.dongle != nil, d.link.linkPID)) }) { return r }
+    return nil
+}
+
 func copyToPasteboard(_ text: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
@@ -2362,7 +2368,7 @@ final class SettingsModel: ObservableObject {
     @Published var allowUntested = allowUntestedMice() { didSet { UserDefaults.standard.set(allowUntested, forKey: "allowUntestedMice") } }
     @Published var hasSnapshot = false                // a baseline of this mouse is on disk
     @Published var restoring = false                  // a restore is running: the controls and the restore button are off
-    @Published var notice: String?                    // result of a restore (or copied diagnostics)
+    @Published var notice: String?                    // result of a restore
     @Published var overflow: CGFloat = 0              // how much taller than the window the content is (the window grows by it)
     @Published var pendingKey: Set<UInt8> = []        // "keyboard shortcut" picked, not recorded yet
     @Published var recording: UInt8?
@@ -2405,16 +2411,6 @@ final class SettingsModel: ObservableObject {
     func refreshSnapshotFlag() {
         guard let l = link, l.model?.tested == false else { hasSnapshot = false; return }
         hasSnapshot = baselineSnapshot(mousePID: l.mousePID) != nil
-    }
-    /// "Copy diagnostics": collected on the HID queue, copied, confirmed as a notice.
-    func copyDiagnostics() {
-        queue.async(group: hidJobs) {
-            let text = collectDiagnostics()
-            DispatchQueue.main.async {
-                copyToPasteboard(text)
-                self.notice = L("Диагностика скопирована", "Diagnostics copied")
-            }
-        }
     }
     /// "Restore saved settings": the baseline of this mouse, written back (only what differs) and read again.
     /// `done`: the items that still differ (empty = restored), or the error. Edits still waiting for their pause go first
@@ -2943,6 +2939,28 @@ struct WindowBackground: View {
     }
 }
 
+/// The "i" next to an untested mouse's notice: the full explanation in a popover.
+struct UntestedInfoButton: View {
+    @State private var shown = false
+    var body: some View {
+        Button { shown.toggle() } label: { Image(systemName: "info.circle") }
+            .buttonStyle(.borderless)
+            .help(L("Подробнее", "Details"))
+            .popover(isPresented: $shown, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L("Fusion использует те же команды, но изменение всё равно может пойти не так. Приложение сначала сохранит текущие настройки, и их можно будет вернуть кнопкой \"Вернуть сохранённые настройки\".",
+                           "Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"."))
+                    Text(L("Работает? Отправьте диагностику из окна \"О программе\".", "Works for you? Send diagnostics from the About window."))
+                        .foregroundColor(.secondary)
+                }
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 320, alignment: .leading)
+                .padding(16)
+            }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var m: SettingsModel
     @State private var showMacros = CommandLine.arguments.contains("--macros-sheet")   // test aid: open the sheet at launch
@@ -2974,9 +2992,10 @@ struct SettingsView: View {
                 if let e = m.error { banner(e) }
                 if m.loadedOK, let l = m.link, m.viewOnly {
                     if let model = l.model {
-                        infoBanner(L("\(model.name) ещё не проверялась с этим приложением, поэтому настройки только для просмотра. Fusion использует те же команды, но изменение всё равно может пойти не так; приложение сначала сохранит текущие настройки, чтобы их можно было вернуть.",
-                                     "\(model.name) has not been tested with this app yet, so its settings are view-only. Fusion uses the same commands, but a change could still go wrong; the app saves your current settings first so you can restore them."),
-                                 button: (L("Понимаю риски, разрешить изменения", "I understand the risks, allow changes"), { m.allowUntested = true }))
+                        infoBanner(L("\(model.name) ещё не проверялась с этим приложением: настройки только для просмотра.",
+                                     "\(model.name) hasn't been tested with this app yet: settings are view-only."),
+                                   button: (L("Понимаю риски, разрешить изменения", "I understand the risks, allow changes"), { m.allowUntested = true }),
+                                   details: true)
                     } else {
                         infoBanner(L("Модель мыши не распознана, настройки только для просмотра", "Unknown mouse model, settings are view-only"))
                     }
@@ -2993,13 +3012,6 @@ struct SettingsView: View {
                 } else if m.loading {
                     ProgressView().padding(40)
                 }
-                HStack {
-                    Spacer()
-                    Button(L("Скопировать диагностику", "Copy diagnostics")) { m.copyDiagnostics() }
-                        .buttonStyle(.link).font(.callout)
-                        .help(L("Для сообщения об ошибке или неизвестной мыши: версии, ответы мыши и конец журнала", "For a bug report or an unknown mouse: versions, the mouse's answers and the log tail"))
-                }
-                .padding(.horizontal, 4)
             }
             .padding(20)
             .background(GeometryReader { p in Color.clear.preference(key: ContentHeightKey.self, value: p.size.height) })
@@ -3025,6 +3037,13 @@ struct SettingsView: View {
                     if !m.connection.isEmpty { Label(m.connection, systemImage: m.battery?.wired == true ? "cable.connector" : "dot.radiowaves.left.and.right") }
                 }
                 .font(.callout).foregroundColor(.secondary)
+                if m.link?.model?.tested == false && !m.viewOnly {   // consent given: the banner is gone, the hint stays small
+                    HStack(spacing: 4) {
+                        Text(L("Непроверенная мышь: диагностика в окне \"О программе\"", "Untested mouse: send diagnostics from About"))
+                            .font(.caption).foregroundColor(.secondary)
+                        UntestedInfoButton()
+                    }
+                }
             }
             if m.loading { ProgressView().controlSize(.small) }
             Spacer(minLength: 16)
@@ -3081,10 +3100,11 @@ struct SettingsView: View {
     }
 
     /// A remark in the banner's look, with no Retry: the mouse answered, the window is just view-only.
-    private func infoBanner(_ text: String, button: (title: String, action: () -> Void)? = nil) -> some View {
+    private func infoBanner(_ text: String, button: (title: String, action: () -> Void)? = nil, details: Bool = false) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle.fill").foregroundColor(.yellow)
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+            if details { UntestedInfoButton() }
             Spacer()
             if let button { Button(button.title, action: button.action).modifier(GlassButton()) }
         }
@@ -3808,6 +3828,121 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+// MARK: - About window
+
+let issuesURL = URL(string: "https://github.com/AnyByte/XliteMouseControl/issues/new")!
+let projectURL = URL(string: "https://github.com/AnyByte/XliteMouseControl")!
+
+final class AboutModel: ObservableObject {
+    @Published var mouse: (name: String, dongle: Bool, pid: Int)?
+    @Published var notice: String?
+    @Published var busy = false
+    let queue: DispatchQueue
+    init(queue: DispatchQueue) { self.queue = queue }
+
+    /// Which mouse answers: read on the HID queue, never on the main thread; no answer, no line.
+    func load() {
+        queue.async(group: hidJobs) {
+            let r = connectedMouseSummary()
+            DispatchQueue.main.async { self.mouse = r }
+        }
+    }
+
+    /// The diagnostics text goes to the clipboard only (never into a URL); `then` runs once it is there.
+    func copy(then: (() -> Void)? = nil) {
+        guard !busy else { return }
+        busy = true
+        notice = nil
+        queue.async(group: hidJobs) {
+            let text = collectDiagnostics()
+            DispatchQueue.main.async {
+                copyToPasteboard(text)
+                self.busy = false
+                self.notice = then == nil ? L("Диагностика скопирована", "Diagnostics copied")
+                    : L("Диагностика скопирована: вставьте её в обращение", "Diagnostics copied: paste it into the issue")
+                then?()
+            }
+        }
+    }
+
+    func report() { copy { NSWorkspace.shared.open(issuesURL) } }
+}
+
+struct AboutView: View {
+    @ObservedObject var m: AboutModel
+
+    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?" }
+
+    private func connected(_ r: (name: String, dongle: Bool, pid: Int)) -> String {
+        let how = (r.dongle ? L("ключ ", "dongle ") : L("кабель ", "cable ")) + String(format: "%04x", r.pid)
+        return L("Подключено: ", "Connected: ") + "\(r.name) (\(how))"
+    }
+
+    var body: some View {
+        ZStack {
+            WindowBackground()
+            VStack(spacing: 6) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 84, height: 84)
+                Text("XliteMouseControl").font(.title2.weight(.semibold))
+                Text(L("Версия ", "Version ") + version).font(.callout).foregroundColor(.secondary)
+                if let r = m.mouse {
+                    Text(connected(r)).font(.callout).multilineTextAlignment(.center).padding(.top, 4)
+                }
+                HStack(spacing: 10) {
+                    Button(L("Скопировать диагностику", "Copy diagnostics")) { m.copy() }.modifier(GlassButton())
+                    Button(L("Сообщить о проблеме", "Report an issue")) { m.report() }.modifier(GlassButton(prominent: true))
+                }
+                .disabled(m.busy)
+                .padding(.top, 12)
+                Text(m.notice ?? " ").font(.caption).foregroundColor(.secondary).frame(height: 16)
+                SwiftUI.Link("GitHub", destination: projectURL).font(.callout)
+                VStack(spacing: 2) {
+                    Text(L("Лицензия MIT", "MIT License"))
+                    Text(L("Не связано с Pulsar Gaming Gears.", "Not affiliated with Pulsar Gaming Gears."))
+                }
+                .font(.caption).foregroundColor(.secondary).padding(.top, 6)
+            }
+            .padding(.horizontal, 28).padding(.top, 34).padding(.bottom, 22)
+        }
+        .frame(width: 460)
+    }
+}
+
+/// Closes on Esc as well as on Cmd-W.
+final class AboutWindow: NSWindow {
+    override func cancelOperation(_ sender: Any?) { performClose(sender) }
+}
+
+/// One About window, created on first use and brought forward when it is already open.
+final class AboutWindowController: NSObject {
+    private let model: AboutModel
+    private var window: NSWindow?
+
+    init(queue: DispatchQueue) { model = AboutModel(queue: queue) }
+
+    func show() {
+        if window == nil {
+            let w = AboutWindow(contentViewController: NSHostingController(rootView: AboutView(m: model)))
+            w.styleMask = [.titled, .closable, .fullSizeContentView]
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.isReleasedWhenClosed = false
+            w.center()
+            window = w
+        }
+        relocalize()
+        if !(window?.isVisible ?? false) { model.notice = nil; model.mouse = nil }
+        model.load()
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func relocalize() {
+        window?.title = L("О программе", "About")
+        model.objectWillChange.send()
+    }
+}
+
 // MARK: - Menu bar app
 
 /// Every job on the HID queue (the menu's and the settings window's): quitting waits until it is empty.
@@ -3829,7 +3964,6 @@ func logLine(_ msg: String) {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let queue = DispatchQueue(label: "xlite-mouse-control.hid")
-    private var diagnosticsCopiedAt: Date?   // the menu confirms a copy for a minute
     private var watcher: IOHIDManager?
     private var battery: Battery?
     private var settings: Settings?
@@ -3861,6 +3995,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var visible = false { didSet { item.isVisible = visible } }
     private lazy var model = SettingsModel(queue: queue)
     private lazy var settingsWindow = SettingsWindowController(model: model)
+    private lazy var aboutWindow = AboutWindowController(queue: queue)
 
     static let visibleInterval: TimeInterval = 60   // notices sleep within a minute
     static let fallbackInterval: TimeInterval = 300 // probe while hidden, in case no motion event arrives
@@ -3951,6 +4086,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         refresh(quick: false)
         if CommandLine.arguments.contains("--settings-window") { openSettings() }
+        if CommandLine.arguments.contains("--about-window") { openAbout() }   // test aid
     }
 
     /// An accessory app has no menu bar of its own; the window needs the standard editing and
@@ -3960,6 +4096,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appItem = NSMenuItem(), editItem = NSMenuItem(), windowItem = NSMenuItem()
         for i in [appItem, editItem, windowItem] { main.addItem(i) }
         let app = NSMenu()
+        let about = NSMenuItem(title: L("О XliteMouseControl", "About XliteMouseControl"), action: #selector(openAbout), keyEquivalent: "")
+        about.target = self
+        app.addItem(about)
+        app.addItem(.separator())
         app.addItem(NSMenuItem(title: L("Выйти", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appItem.submenu = app
         let edit = NSMenu(title: L("Правка", "Edit"))
@@ -3973,6 +4113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         windowItem.submenu = win
         NSApp.mainMenu = main
     }
+
+    @objc private func openAbout() { aboutWindow.show() }
 
     @objc private func openSettings() {
         syncWindow()
@@ -4297,10 +4439,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(disabled(L("Пошевели мышью и попробуй ещё раз", "Move the mouse and try again")))
             menu.addItem(.separator())
         }
-        if let at = diagnosticsCopiedAt, Date().timeIntervalSince(at) < 60 {
-            menu.addItem(disabled(L("Диагностика скопирована", "Diagnostics copied")))
-            menu.addItem(.separator())
-        }
         if let b = battery {
             menu.addItem(disabled(b.percent.map { "\(b.name) — \($0)%\(b.charging ? L(", заряжается", ", charging") : "")" } ?? b.name))
         }
@@ -4342,9 +4480,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let refreshItem = NSMenuItem(title: L("Обновить", "Refresh"), action: #selector(refreshAll), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
-        let diagItem = NSMenuItem(title: L("Скопировать диагностику", "Copy diagnostics"), action: #selector(copyDiagnostics), keyEquivalent: "")
-        diagItem.target = self
-        menu.addItem(diagItem)
         let langMenu = NSMenu()
         for (code, title) in [("system", L("Как в системе", "System")), ("en", "English"), ("ru", "Русский")] {
             let i = NSMenuItem(title: title, action: #selector(pickLanguage(_:)), keyEquivalent: "")
@@ -4356,6 +4491,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let langItem = NSMenuItem(title: L("Язык", "Language"), action: nil, keyEquivalent: "")
         langItem.submenu = langMenu
         menu.addItem(langItem)
+        let aboutItem = NSMenuItem(title: L("О XliteMouseControl", "About XliteMouseControl"), action: #selector(openAbout), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
         menu.addItem(NSMenuItem(title: L("Выйти", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -4389,17 +4527,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         parent.submenu = sub
         menu.addItem(parent)
-    }
-
-    @objc private func copyDiagnostics() {
-        queue.async(group: hidJobs) {
-            let text = collectDiagnostics()
-            DispatchQueue.main.async {
-                copyToPasteboard(text)
-                logLine("diagnostics copied")
-                self.diagnosticsCopiedAt = Date()
-            }
-        }
     }
 
     @objc private func pick(_ sender: NSMenuItem) {
@@ -4440,6 +4567,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lang = resolveLang()
         item.button?.image?.accessibilityDescription = L("Мышь", "Mouse")
         settingsWindow.retitle()
+        aboutWindow.relocalize()
         installMainMenu()
         model.objectWillChange.send()
         syncWindow()
@@ -4501,7 +4629,7 @@ if let id = Bundle.main.bundleIdentifier, (UserDefaults.standard.persistentDomai
     UserDefaults.standard.setPersistentDomain(old, forName: id)
 }
 
-if CommandLine.arguments.count > 1 && !CommandLine.arguments.contains("--settings-window") { cli() }
+if CommandLine.arguments.count > 1 && !CommandLine.arguments.contains("--settings-window") && !CommandLine.arguments.contains("--about-window") { cli() }
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

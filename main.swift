@@ -36,11 +36,10 @@ func resolveLang() -> Lang {
 func L(_ ru: String, _ en: String) -> String { lang == .ru ? ru : en }
 
 let dongleVID = 0x3710
-let donglePID = 0x5402
-let wiredPID = 0x3401     // the Xlite v4 itself on its USB cable; it wins over the dongle
-/// Matching dictionaries for the wired mouse and the dongle, `extra` keys added to each.
-func xliteMatching(_ extra: [String: Any]) -> CFArray {
-    [wiredPID, donglePID].map { pid in
+/// Matching dictionaries for every cable and dongle PID in `matchPIDs`, `extra` keys added to each.
+/// Pulsar's v1.32 PIDs are left out on purpose: another protocol, our frames may hang their dongles.
+func pulsarMatching(_ extra: [String: Any]) -> CFArray {
+    matchPIDs.map { pid in
         extra.merging([kIOHIDVendorIDKey: dongleVID, kIOHIDProductIDKey: pid]) { a, _ in a }
     } as CFArray
 }
@@ -137,6 +136,47 @@ func decodeLOD(_ reply: [UInt8], _ kind: LiftOffKind) -> UInt8? {
 }
 func liftOffChoices(_ kind: LiftOffKind) -> [UInt8] { kind == .tenths ? [7, 10, 20] : [10, 20] }
 
+/// What one connection is: the PID we talk to, the mouse behind it (nil = not in the table), the dongle class
+/// (nil = the mouse's own cable). Built per operation by `withDongle`; everything the app may do over this
+/// connection (trust, DPI range, polling list, button IDs) is read from it, never from a cached copy.
+struct Link: Equatable {
+    let linkPID: Int
+    let mousePID: Int
+    let model: MouseModel?
+    let dongle: DongleKind?
+
+    var wired: Bool { dongle == nil }
+    var name: String { model?.name ?? L("Pulsar (неизвестная модель)", "Pulsar (unknown model)") }
+    var trusted: Bool { model?.tested == true }
+    var pollingRates: [(hz: Int, code: UInt8)] { ratesOf(dongle) }
+    var dpiMax: Int { model?.dpiMax ?? 32000 }
+    var dpiStep: Int { model?.dpiStep ?? 10 }
+    var buttonIDs: [UInt8] { model?.buttonIDs ?? [0x01, 0x02, 0x03, 0x04, 0x05, 0x0B] }
+    var hasBattery: Bool { model?.hasBattery ?? true }
+    var liftOff: LiftOffKind { model?.liftOff ?? .tenths }
+    /// A mouse not in the table is never written; an untested one only with the user's opt-in.
+    func canWrite(allowUntested: Bool) -> Bool { model != nil && (trusted || allowUntested) }
+}
+/// `pollingRates(for:)` under another name, for `Link.pollingRates` (a member of that name hides the function inside the struct).
+private func ratesOf(_ d: DongleKind?) -> [(hz: Int, code: UInt8)] { pollingRates(for: d) }
+
+/// The connection for a cable PID (the mouse is the cable's) or a dongle PID (`reportedPID` = 01/84, 0 = no mouse paired).
+func identify(linkPID: Int, reportedPID: Int) -> Link {
+    if let kind = dongleKind(pid: linkPID) {
+        return Link(linkPID: linkPID, mousePID: reportedPID, model: mouseModel(pid: reportedPID), dongle: kind)
+    }
+    return Link(linkPID: linkPID, mousePID: linkPID, model: mouseModel(pid: linkPID), dongle: nil)
+}
+
+/// Test aid `--pretend-model <hex PID>`: the connected mouse reports as another table model, to exercise the gate,
+/// snapshots and the wired-only UI on the one mouse we have. `writeVerdict` keeps foreign encodings off the real mouse.
+let pretendModel: Int? = {
+    let a = CommandLine.arguments
+    guard let i = a.firstIndex(of: "--pretend-model"), i + 1 < a.count, let pid = Int(a[i + 1], radix: 16),
+          mouseModel(pid: pid) != nil else { return nil }
+    return pid
+}()
+
 enum HIDError: Error, Equatable {
     case noDongle, writeFailed, asleep, noAnswer, verifyFailed, badValue, macroTooLong, allocateRefused
     case macroNoRoom, macroRebindFailed, macroBothCopies   // re-saving an existing macro (see saveMacro)
@@ -176,10 +216,13 @@ enum HIDError: Error, Equatable {
 
 final class Dongle {
     let device: IOHIDDevice
-    let wired: Bool   // the mouse itself on USB, not the dongle
+    /// The connection this handle talks over; `withDongle` sets it from 01/84 (or the cable PID) on every operation.
+    var link: Link
+    var wired: Bool { link.wired }   // the mouse itself on USB, not the dongle
     private var lastWrite: Date?
 
-    init(_ device: IOHIDDevice, wired: Bool = false) { self.device = device; self.wired = wired }
+    /// Until the mouse is identified the model is unknown, the safest assumption.
+    init(_ device: IOHIDDevice, linkPID: Int) { self.device = device; self.link = identify(linkPID: linkPID, reportedPID: 0) }
 
     /// [0] 0 on requests, [1] category, [2] register (bit 7 = read), [3] sub/length,
     /// [6] profile (0 = global), [7...] payload, [62..63] u16le sum of bytes 0..61.
@@ -281,11 +324,12 @@ func productID(_ dev: IOHIDDevice) -> Int {
 /// Opens the wired mouse or the dongle afresh (a fresh open gets past most dropped requests)
 /// and runs `body` on the vendor interface instance that accepts requests. The wired mouse
 /// goes first: while it is on the cable the dongle has no radio link and answers "asleep".
+/// The mouse behind the connection is identified here, every time (01/84 on a dongle, the PID on a cable), and put on `Dongle.link`.
 /// `once`: the body is not safe to repeat (a macro save allocates a new id and rebinds buttons, a delete unbinds):
 /// the first instance that answers device info runs it and its result is final, a failure included.
 func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HIDError>) -> Result<T, HIDError> {
     let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-    IOHIDManagerSetDeviceMatchingMultiple(manager, xliteMatching([kIOHIDPrimaryUsagePageKey: 0xFFFF]))
+    IOHIDManagerSetDeviceMatchingMultiple(manager, pulsarMatching([kIOHIDPrimaryUsagePageKey: 0xFFFF]))
     IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
     defer { IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone)) }
     guard let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>, !devices.isEmpty else {
@@ -294,30 +338,37 @@ func withDongle<T>(once: Bool = false, _ body: (Dongle, String) -> Result<T, HID
     var lastError = HIDError.noAnswer  // device present but no instance answered: retryable
     // Interfaces 2 and 3 carry identical vendor descriptors; only 3 takes requests
     // (Fusion talks to it too). Requests to 2 fail and made reads on 3 flaky (2026-11-17).
-    // The wired mouse has the same layout and answers on 3 too (2026-12-04).
+    // The wired mouse has the same layout and answers on 3 too (2026-12-04). Cables come before dongles.
     var candidates: [IOHIDDevice] = []
-    for pid in [wiredPID, donglePID] {
+    for pid in cablePIDs + donglePIDs {
         let all = devices.filter { productID($0) == pid }
         let config = all.filter { interfaceNumber($0) == 3 }
         candidates += config.isEmpty ? Array(all) : Array(config)
     }
     for (i, dev) in candidates.enumerated() {
-        let d = Dongle(dev, wired: productID(dev) == wiredPID)
+        let d = Dongle(dev, linkPID: productID(dev))
         // Mouse ID: the dongle answers with the paired mouse's (no radio round trip).
         guard case .success(let info) = d.read(0x01, 0x04, 0x04, timeout: 0.5) else {
             // With the cable in the dongle has no radio link and would only answer "asleep" (final under `once`, and
             // a wrong reason after retries). The wired mouse missed one request: say so (no answer), retries go to it.
-            if d.wired, !candidates[(i + 1)...].contains(where: { productID($0) == wiredPID }) { return .failure(lastError) }
+            if d.wired, !candidates[(i + 1)...].contains(where: { cablePIDs.contains(productID($0)) }) { return .failure(lastError) }
             continue
         }
-        let pid = Int(info[8]) | Int(info[9]) << 8
-        let name = mouseModel(pid: pid)?.name ?? String(format: "Pulsar 3710:%04x", pid)
-        let result = body(d, name)
+        var pid = Int(info[8]) | Int(info[9]) << 8
+        // A dongle with no mouse paired answers 0: ask again (Fusion tries 3 times) before calling it unknown.
+        if !d.wired {
+            for _ in 0..<2 where pid == 0 {
+                if case .success(let again) = d.read(0x01, 0x04, 0x04, timeout: 0.5) { pid = Int(again[8]) | Int(again[9]) << 8 }
+            }
+        }
+        d.link = identify(linkPID: productID(dev), reportedPID: pid)
+        if let pm = pretendModel { d.link = Link(linkPID: d.link.linkPID, mousePID: pm, model: mouseModel(pid: pm), dongle: d.link.dongle) }
+        let result = body(d, d.link.name)
         if once { return result }
         // The wired mouse answered device info: its result is final (other instances of the same
         // device are still tried). The dongle would only say "asleep" while the cable is in and
         // would mask errors such as verifyFailed.
-        if d.wired, !candidates[(i + 1)...].contains(where: { productID($0) == wiredPID }) { return result }
+        if d.wired, !candidates[(i + 1)...].contains(where: { cablePIDs.contains(productID($0)) }) { return result }
         if case .failure(let e) = result { lastError = e; continue }
         return result
     }
@@ -340,10 +391,11 @@ func retrying<T>(_ attempts: Int, _ op: () -> Result<T, HIDError>) -> Result<T, 
 // MARK: - Mouse state
 
 struct Battery {
-    var name: String
+    var link: Link
     var percent: Int
     var charging: Bool
-    var wired = false
+    var name: String { link.name }
+    var wired: Bool { link.wired }
 }
 
 func readBattery(_ d: Dongle, _ name: String) -> Result<Battery, HIDError> {
@@ -352,7 +404,7 @@ func readBattery(_ d: Dongle, _ name: String) -> Result<Battery, HIDError> {
     case .success(let r):
         var charging = false
         if case .success(let c) = d.read(0x08, 0x03, 0x01) { charging = c[6] != 0 }
-        return .success(Battery(name: name, percent: min(Int(r[6]), 100), charging: charging, wired: d.wired))
+        return .success(Battery(link: d.link, percent: min(Int(r[6]), 100), charging: charging))
     }
 }
 
@@ -1274,6 +1326,14 @@ func modelSelfTest() -> Bool {
     check(decodeLOD(r, .tenths) == 7 && decodeLOD(r, .mm) == nil, "lift-off decode mode 2")
     r[7] = 0; check(decodeLOD(r, .mm) == 10 && decodeLOD(r, .tenths) == 10, "mm [7] 0 = 1 mm")
     r[7] = 1; check(decodeLOD(r, .mm) == 20, "mm [7] 1 = 2 mm")
+    let cab = identify(linkPID: 0x1401, reportedPID: 0x9999)
+    check(cab.wired && cab.model?.pid == 0x1401 && cab.mousePID == 0x1401 && !cab.hasBattery, "cable: model from the cable PID")
+    let x2a = identify(linkPID: 0x5403, reportedPID: 0x3404)
+    check(!x2a.wired && x2a.dongle == .k8LED && x2a.model?.pid == 0x3404 && !x2a.trusted && x2a.pollingRates.count == 7, "X2A V3 behind 5403")
+    let unk = identify(linkPID: 0x5402, reportedPID: 0)
+    check(unk.model == nil && unk.name == L("Pulsar (неизвестная модель)", "Pulsar (unknown model)") && !unk.canWrite(allowUntested: true), "unpaired dongle: unknown, never writable")
+    check(identify(linkPID: 0x5402, reportedPID: 0x3414).model == nil, "a v1.32 mouse PID is unknown")
+    check(identify(linkPID: 0x5402, reportedPID: 0x3401).canWrite(allowUntested: false) && !x2a.canWrite(allowUntested: false) && x2a.canWrite(allowUntested: true), "trust")
     print(failed == 0 ? "PASS" : "FAILED: \(failed)")
     return failed == 0
 }
@@ -1730,6 +1790,7 @@ final class SettingsModel: ObservableObject {
     @Published var error: String?
     @Published var loading = false
     @Published var mouseName: String?
+    @Published var link: Link?                        // the connection of the latest read (display and choices only)
     @Published var pendingKey: Set<UInt8> = []        // "keyboard shortcut" picked, not recorded yet
     @Published var recording: UInt8?
     @Published var pendingRun: [UInt8: UInt16] = [:]   // "run N times" picked for a button, count not confirmed yet
@@ -1798,17 +1859,18 @@ final class SettingsModel: ObservableObject {
         loading = true
         let picked = selected   // a chip clicked while this load runs must win over the active profile
         queue.async(group: hidJobs) {
-            let r = retrying(3) { withDongle { d, name -> Result<(String, UInt8, Settings), HIDError> in
+            let r = retrying(3) { withDongle { d, name -> Result<(String, UInt8, Settings, Link), HIDError> in
                 let a: UInt8
                 switch readActiveProfile(d) { case .success(let v): a = v; case .failure(let e): return .failure(e.readError) }
-                return readSettings(d, profile: want ?? a, buttons: true).map { (name, a, $0) }.mapError { $0.readError }
+                return readSettings(d, profile: want ?? a, buttons: true).map { (name, a, $0, d.link) }.mapError { $0.readError }
             } }
             DispatchQueue.main.async {
                 self.loading = false
                 switch r {
-                case .success(let (name, a, s)):
+                case .success(let (name, a, s, link)):
                     self.error = nil
                     self.mouseName = name
+                    self.link = link
                     self.active = a
                     if self.profiles[s.profile] != nil && (self.inFlight > 0 || !self.pending.isEmpty) {
                         // An edit is waiting or being written: this read predates it and would show (and let the next
@@ -3194,6 +3256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Header data of the settings window: battery and connection.
     private func syncWindow() {
         model.battery = battery
+        if let l = battery?.link { model.link = l }
         model.connection = battery?.wired == true ? L("USB-кабель", "USB cable")
             : (signal.map { Date().timeIntervalSince(signalAt) < 5 ? "\(L("Сигнал", "Signal")) \($0) %" : "" } ?? "")
     }
@@ -3202,7 +3265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mouse (no Input Monitoring needed, unlike their pointer interface).
     private func watchDongle() {
         let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        IOHIDManagerSetDeviceMatchingMultiple(m, xliteMatching([kIOHIDPrimaryUsagePageKey: 0xFFFF]))
+        IOHIDManagerSetDeviceMatchingMultiple(m, pulsarMatching([kIOHIDPrimaryUsagePageKey: 0xFFFF]))
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(m, { ctx, _, _, _ in
             let me = Unmanaged<AppDelegate>.fromOpaque(ctx!).takeUnretainedValue()
@@ -3210,7 +3273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }, ctx)
         IOHIDManagerRegisterDeviceRemovalCallback(m, { ctx, _, _, dev in
             let me = Unmanaged<AppDelegate>.fromOpaque(ctx!).takeUnretainedValue()
-            let wired = productID(dev) == wiredPID
+            let wired = cablePIDs.contains(productID(dev))
             logLine(wired ? "USB cable unplugged" : "dongle removed")
             // Only the path in use (the dongle pulled while the mouse is on the cable leaves it shown).
             if me.battery.map({ $0.wired == wired }) ?? true { me.hide() }
@@ -3231,7 +3294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// (xlite_v4_wireless.py parse_hidraw_event). The wired mouse has the same collection.
     private func listenEvents() {
         let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        IOHIDManagerSetDeviceMatchingMultiple(m, xliteMatching([kIOHIDPrimaryUsagePageKey: 0x01, kIOHIDPrimaryUsageKey: 0x80]))
+        IOHIDManagerSetDeviceMatchingMultiple(m, pulsarMatching([kIOHIDPrimaryUsagePageKey: 0x01, kIOHIDPrimaryUsageKey: 0x80]))
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterInputReportCallback(m, { ctx, _, _, _, reportID, report, length in
             guard reportID == 5, length >= 3 else { return }

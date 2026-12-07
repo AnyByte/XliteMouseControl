@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds build.noindex/XliteMouseControl.app: a universal (arm64 + x86_64) binary, Info.plist, icon,
+# Builds build.noindex/XliteMouseControl.app: a universal (arm64 + x86_64) binary from Sources/, the translations
+# (Resources/<lang>.lproj, checked against the code by scripts/check-strings.py first), Info.plist, icon,
 # ad-hoc signature. Used by install.sh locally and by the release workflow in CI.
 #   VERSION=1.2.0 ./build.sh   (default: the latest git tag without "v", else 0.0.0)
 set -eu
@@ -10,6 +11,7 @@ VERSION="${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' 
 VERSION="${VERSION:-0.0.0}"
 APP=build.noindex/XliteMouseControl.app
 
+python3 -I scripts/check-strings.py
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build.noindex/obj
 for arch in arm64 x86_64; do
@@ -18,6 +20,8 @@ done
 lipo -create -output "$APP/Contents/MacOS/XliteMouseControl" build.noindex/obj/XliteMouseControl-arm64 build.noindex/obj/XliteMouseControl-x86_64
 ICON=$(cat icon/compiled/name)
 cp "icon/compiled/$ICON.icns" icon/compiled/Assets.car "$APP/Contents/Resources/"
+cp -R Resources/*.lproj "$APP/Contents/Resources/"
+LOCS=$(for d in Resources/*.lproj; do printf '<string>%s</string>' "$(basename "$d" .lproj)"; done)
 
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -34,7 +38,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
+  <key>CFBundleLocalizations</key><array>$LOCS</array>
 </dict></plist>
 EOF
 # Designated requirement by identifier, not cdhash: the Input Monitoring grant survives rebuilds.

@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.refresh(quick: false)
         }
         model.onColorByCharge = { [weak self] on, pid in self?.setColorByCharge(on, mousePID: pid) }
-        item.button?.image = NSImage(systemSymbolName: "computermouse.fill", accessibilityDescription: L("Мышь", "Mouse"))
+        item.button?.image = NSImage(systemSymbolName: "computermouse.fill", accessibilityDescription: L("Mouse"))
         item.button?.imagePosition = .imageLeft
         let menu = NSMenu()
         menu.delegate = self
@@ -156,20 +156,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appItem = NSMenuItem(), editItem = NSMenuItem(), windowItem = NSMenuItem()
         for i in [appItem, editItem, windowItem] { main.addItem(i) }
         let app = NSMenu()
-        let about = NSMenuItem(title: L("О XliteMouseControl", "About XliteMouseControl"), action: #selector(openAbout), keyEquivalent: "")
+        let about = NSMenuItem(title: L("About XliteMouseControl"), action: #selector(openAbout), keyEquivalent: "")
         about.target = self
         app.addItem(about)
         app.addItem(.separator())
-        app.addItem(NSMenuItem(title: L("Выйти", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        app.addItem(NSMenuItem(title: L("Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appItem.submenu = app
-        let edit = NSMenu(title: L("Правка", "Edit"))
-        edit.addItem(NSMenuItem(title: L("Вырезать", "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        edit.addItem(NSMenuItem(title: L("Скопировать", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-        edit.addItem(NSMenuItem(title: L("Вставить", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        edit.addItem(NSMenuItem(title: L("Выбрать все", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        let edit = NSMenu(title: L("Edit", context: "menu"))
+        edit.addItem(NSMenuItem(title: L("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        edit.addItem(NSMenuItem(title: L("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        edit.addItem(NSMenuItem(title: L("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        edit.addItem(NSMenuItem(title: L("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
         editItem.submenu = edit
-        let win = NSMenu(title: L("Окно", "Window"))
-        win.addItem(NSMenuItem(title: L("Закрыть", "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        let win = NSMenu(title: L("Window"))
+        win.addItem(NSMenuItem(title: L("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
         windowItem.submenu = win
         NSApp.mainMenu = main
     }
@@ -185,8 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func syncWindow() {
         model.battery = battery
         if let l = battery?.link { model.linkRead(l) }
-        model.connection = battery?.wired == true ? L("USB-кабель", "USB cable")
-            : (signal.map { Date().timeIntervalSince(signalAt) < 5 ? "\(L("Сигнал", "Signal")) \($0) %" : "" } ?? "")
+        model.connection = battery?.wired == true ? L("USB cable")
+            : (signal.map { Date().timeIntervalSince(signalAt) < 5 ? "\(L("Signal")) \($0) %" : "" } ?? "")
     }
 
     /// Plug/unplug notifications for the vendor interface of the dongle and of the wired
@@ -308,14 +308,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         f.dateTimeStyle = .named
         // Whole seconds, never in the future (the formatter would say "in 0 seconds").
         let ago = min(0, at.timeIntervalSinceNow.rounded(.towardZero))
-        if ago > -1 { return L("Обновлено только что", "Updated just now") }
-        return L("Обновлено", "Updated") + " " + f.localizedString(fromTimeInterval: ago)
+        if ago > -1 { return L("Updated just now") }
+        return L("Updated") + " " + f.localizedString(fromTimeInterval: ago)
     }
 
     private func signalText() -> String {
-        if battery?.wired == true { return L("Подключение: USB-кабель", "Connection: USB cable") }
-        guard let s = signal, Date().timeIntervalSince(signalAt) < 5 else { return L("Связь: нет данных", "Signal: no data") }
-        return L("Связь", "Signal") + ": \(s) %"
+        if battery?.wired == true { return L("Connection: USB cable") }
+        guard let s = signal, Date().timeIntervalSince(signalAt) < 5 else { return L("Signal: no data") }
+        return L("Signal", context: "menu") + ": \(s) %"
     }
 
     private func hide() {
@@ -493,14 +493,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let e = pickError {
             pickErrorShown = true
             let t = e.text
-            let line = disabled(L("Не удалось применить настройку: ", "Could not apply the setting: ") + t.prefix(1).lowercased() + t.dropFirst())
+            let line = disabled(L("Could not apply the setting: ") + t.prefix(1).lowercased() + t.dropFirst())
             line.attributedTitle = NSAttributedString(string: line.title, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)])
             menu.addItem(line)
-            menu.addItem(disabled(L("Пошевели мышью и попробуй ещё раз", "Move the mouse and try again")))
+            menu.addItem(disabled(L("Move the mouse and try again")))
             menu.addItem(.separator())
         }
         if let b = battery {
-            menu.addItem(disabled(b.percent.map { "\(b.name) — \($0)%\(b.charging ? L(", заряжается", ", charging") : "")" } ?? b.name))
+            menu.addItem(disabled(b.percent.map { "\(b.name) — \($0)%\(b.charging ? L(", charging") : "")" } ?? b.name))
         }
         let sig = disabled(signalText())
         signalItem = sig   // updated live from the 1 s signal reports while the menu is open
@@ -512,49 +512,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         if busy {
-            menu.addItem(disabled(L("Применяю…", "Applying…")))
+            menu.addItem(disabled(L("Applying…")))
         } else if let s = settings {
             // The connection of the latest battery read decides, not the cached settings.
             let writable = battery.map { $0.link.canWrite(allowUntested: allowUntestedMice()) } ?? false
-            if !writable { menu.addItem(disabled(L("Только просмотр: мышь не проверена", "View-only: untested mouse"))) }
-            addChoice(menu, L("Профиль", "Profile"), "\(s.profile)",
-                      (1...max(1, s.profileCount)).map { ("\(L("Профиль", "Profile")) \($0)", UInt8($0) == s.profile, Change.activeProfile(UInt8($0))) }, writable: writable)
-            addChoice(menu, "DPI", "\(s.activeDPI)" + (s.stageCount > 1 ? " (\(L("ступень", "stage")) \(s.activeStage))" : ""),
+            if !writable { menu.addItem(disabled(L("View-only: untested mouse"))) }
+            addChoice(menu, L("Profile"), "\(s.profile)",
+                      (1...max(1, s.profileCount)).map { ("\(L("Profile")) \($0)", UInt8($0) == s.profile, Change.activeProfile(UInt8($0))) }, writable: writable)
+            addChoice(menu, "DPI", "\(s.activeDPI)" + (s.stageCount > 1 ? " (\(L("stage")) \(s.activeStage))" : ""),
                       [400, 800, 1000, 1200, 1600, 2000, 2400, 3200, 6400].filter { $0 <= (battery?.link.dpiMax ?? 32000) }.map { ("\($0)", $0 == s.activeDPI, Change.dpi($0)) },
-                      extra: NSMenuItem(title: L("Другое…", "Custom…"), action: #selector(customDPI), keyEquivalent: ""), writable: writable)
-            let fxNames = [L("Выключена", "Off"), L("Горит", "Steady"), L("Дышит", "Breathing")]
-            addChoice(menu, L("Подсветка", "LED"), fxNames[min(Int(s.ledEffect), 2)],
+                      extra: NSMenuItem(title: L("Custom…"), action: #selector(customDPI), keyEquivalent: ""), writable: writable)
+            let fxNames = [L("Off", context: "menu"), L("Steady"), L("Breathing")]
+            addChoice(menu, L("LED"), fxNames[min(Int(s.ledEffect), 2)],
                       (0..<3).map { (fxNames[$0], UInt8($0) == s.ledEffect, Change.ledEffect(UInt8($0))) }, writable: writable)
             if s.ledEffect != 0 {
-                let levels: [(String, UInt8)] = [(L("Минимум", "Minimum"), 1), ("1 %", 3), ("3 %", 8), ("5 %", 13), ("10 %", 26), ("25 %", 64), ("50 %", 128), ("100 %", 255)]
+                let levels: [(String, UInt8)] = [(L("Minimum"), 1), ("1 %", 3), ("3 %", 8), ("5 %", 13), ("10 %", 26), ("25 %", 64), ("50 %", 128), ("100 %", 255)]
                 let cur = levels.first { $0.1 == s.ledBrightness }?.0 ?? "\(Int(s.ledBrightness) * 100 / 255) %"
-                addChoice(menu, L("Яркость", "Brightness"), cur, levels.map { ($0.0, $0.1 == s.ledBrightness, Change.ledBrightness($0.1)) }, writable: writable)
+                addChoice(menu, L("Brightness"), cur, levels.map { ($0.0, $0.1 == s.ledBrightness, Change.ledBrightness($0.1)) }, writable: writable)
             }
         } else {
-            menu.addItem(disabled(L("Настройки не прочитаны", "Settings not read")))
+            menu.addItem(disabled(L("Settings not read")))
         }
         menu.addItem(.separator())
-        let settingsItem = NSMenuItem(title: L("Настройки…", "Settings…"), action: #selector(openSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L("Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
-        let refreshItem = NSMenuItem(title: L("Обновить", "Refresh"), action: #selector(refreshAll), keyEquivalent: "r")
+        let refreshItem = NSMenuItem(title: L("Refresh"), action: #selector(refreshAll), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
         let langMenu = NSMenu()
-        for (code, title) in [("system", L("Как в системе", "System")), ("en", "English"), ("ru", "Русский")] {
+        for (code, title) in [("system", L("System")), ("en", "English"), ("ru", "Русский")] {
             let i = NSMenuItem(title: title, action: #selector(pickLanguage(_:)), keyEquivalent: "")
             i.target = self
             i.representedObject = code
             i.state = (UserDefaults.standard.string(forKey: "language") ?? "system") == code ? .on : .off
             langMenu.addItem(i)
         }
-        let langItem = NSMenuItem(title: L("Язык", "Language"), action: nil, keyEquivalent: "")
+        let langItem = NSMenuItem(title: L("Language"), action: nil, keyEquivalent: "")
         langItem.submenu = langMenu
         menu.addItem(langItem)
-        let aboutItem = NSMenuItem(title: L("О XliteMouseControl", "About XliteMouseControl"), action: #selector(openAbout), keyEquivalent: "")
+        let aboutItem = NSMenuItem(title: L("About XliteMouseControl"), action: #selector(openAbout), keyEquivalent: "")
         aboutItem.target = self
         menu.addItem(aboutItem)
-        menu.addItem(NSMenuItem(title: L("Выйти", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: L("Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     private func disabled(_ title: String) -> NSMenuItem {
@@ -599,12 +599,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.messageText = "DPI"
         let link = battery?.link
         let (maxDPI, step) = (link?.dpiMax ?? 32000, link?.dpiStep ?? 10)
-        alert.informativeText = L("От \(dpiMin) до \(maxDPI), шаг \(step)", "\(dpiMin) to \(maxDPI), step \(step)")
+        alert.informativeText = L("%1$@ to %2$@, step %3$@", dpiMin, maxDPI, step)
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 120, height: 24))
         field.stringValue = settings.map { "\($0.activeDPI)" } ?? ""
         alert.accessoryView = field
-        alert.addButton(withTitle: L("Применить", "Apply"))
-        alert.addButton(withTitle: L("Отмена", "Cancel"))
+        alert.addButton(withTitle: L("Apply"))
+        alert.addButton(withTitle: L("Cancel"))
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn,
@@ -623,9 +623,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func pickLanguage(_ sender: NSMenuItem) {
         guard let code = sender.representedObject as? String else { return }
-        UserDefaults.standard.set(code, forKey: "language")
-        lang = resolveLang()
-        item.button?.image?.accessibilityDescription = L("Мышь", "Mouse")
+        setLang(Lang(rawValue: code))
+        item.button?.image?.accessibilityDescription = L("Mouse")
         settingsWindow.retitle()
         aboutWindow.relocalize()
         installMainMenu()

@@ -16,7 +16,7 @@
 //
 // CLI for checks: --once (battery), --settings (dump), --profiles (all profiles), --set key=value
 // [--profile N] (write + verify; polling 125-8000, dongle_led=1|2), --macros (dump), --diagnostics (report for an issue),
-// --restore [--profile N] (write back what differs from the baseline snapshot), --macro-selftest, --model-selftest, --macro-bind-test,
+// --restore [--profile N] (write back what differs from the baseline snapshot), --macro-selftest, --model-selftest, --l10n-selftest, --macro-bind-test,
 // --macro-test-write [--slow], --settings-window (open the settings window at launch), --macros-sheet (with it: open the
 // macros sheet), and the test aid --pretend-model <hex PID> (the Xlite v4 reports as another table model, no other mouse
 // does; writes whose encoding differs from the Xlite's are refused).

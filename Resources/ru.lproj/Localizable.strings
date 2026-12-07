@@ -1,0 +1,235 @@
+/* Russian. Written by hand; the English text is the key. "Key##context" separates the same English text used for different things. */
+
+
+/* ButtonActions.swift */
+"run %@ times" = "запуск %@ раз";
+"repeat while held" = "пока зажата";
+"toggle repeat" = "по переключению";
+"Macro" = "Макрос";
+"Custom" = "Другое";
+"Space" = "Пробел";
+"Left click" = "Левая кнопка";
+"Right click" = "Правая кнопка";
+"Middle click" = "Средняя кнопка";
+"Back" = "Назад";
+"Forward" = "Вперёд";
+"Double-click" = "Двойной клик";
+"Scroll up" = "Прокрутка вверх";
+"Scroll down" = "Прокрутка вниз";
+"Cycle DPI" = "Переключить DPI по кругу";
+"DPI up" = "DPI выше";
+"DPI down" = "DPI ниже";
+"Profile+ (next, wraps around)" = "Профиль+ (след., по кругу)";
+"Profile− (previous, wraps around)" = "Профиль− (пред., по кругу)";
+"Play / Pause" = "Пуск / пауза";
+"Next track" = "Следующий трек";
+"Previous track" = "Предыдущий трек";
+"Volume up" = "Громкость выше";
+"Volume down" = "Громкость ниже";
+"Mute" = "Без звука";
+"Disabled" = "Отключена";
+
+/* CLI.swift */
+"Pulsar (unknown model)" = "Pulsar (неизвестная модель)";
+
+/* Diagnostics.swift */
+"s" = "с";
+"min" = "мин";
+"mm" = "мм";
+"Hz" = "Гц";
+
+/* Macros.swift */
+"Enter a name" = "Введи имя";
+"Name is longer than %@ characters" = "Имя длиннее %@ символов";
+"A macro with this name already exists" = "Макрос с таким именем уже есть";
+"Add at least one step" = "Добавь хотя бы один шаг";
+"More than %@ steps" = "Больше %@ шагов";
+"Mouse: %@ button " = "Мышь: %@ кнопка ";
+"down" = "вниз";
+"up" = "вверх";
+"Key " = "Клавиша ";
+" down##key" = " нажата";
+" up##key" = " отпущена";
+"Modifier " = "Модификатор ";
+" down##modifier" = " нажат";
+" up##modifier" = " отпущен";
+"Delay " = "Пауза ";
+"ms" = "мс";
+"Recorded step" = "Записанный шаг";
+"click" = "клик";
+"scroll" = "прокрутка";
+"Macro %@ (unreadable)" = "Макрос %@ (не читается)";
+"left" = "левая";
+"right" = "правая";
+"middle" = "средняя";
+"back" = "назад";
+"forward" = "вперёд";
+
+/* Snapshots.swift */
+"dongle LED: not checked on this connection" = "Светодиод донгла: на этом подключении не проверен";
+
+/* TrustGate.swift */
+"No dongle or USB mouse found" = "Нет ни донгла, ни мыши по USB";
+"Write to the device failed" = "Ошибка записи в устройство";
+"Mouse is asleep" = "Мышь спит";
+"Mouse did not answer" = "Мышь не ответила";
+"Mouse rejected the value" = "Мышь не приняла значение";
+"Invalid value" = "Недопустимое значение";
+"Macro is too long for the mouse's memory" = "Макрос не помещается в память мыши";
+"The mouse did not take the macro: too long for its memory, or its answer was lost" = "Мышь не приняла макрос: он не помещается в память или её ответ потерялся";
+"The new version did not fit in the mouse's memory next to the old one (or the mouse's answer was lost); the old macro is unchanged" = "Новая версия не поместилась в память мыши рядом со старой (или ответ мыши потерялся); старый макрос не тронут";
+"Could not move the buttons to the new version; the buttons and the old macro are as they were" = "Не удалось перевести кнопки на новую версию макроса; кнопки и старый макрос остались как были";
+"Could not move the buttons to the new version or back: both versions of the macro are on the mouse, and both work. Check the buttons" = "Не удалось перевести кнопки на новую версию и вернуть их обратно: на мыши остались обе версии макроса, и обе работают. Проверь кнопки";
+"No free macro number on the mouse (an edit briefly needs one more). Delete a macro you do not need, or reassign buttons that still point at a deleted one" = "На мыши нет свободного номера для макроса (правке нужен ещё один, ненадолго). Удали ненужный макрос или переназначь кнопки, которые ещё указывают на удалённый";
+"This mouse is untested, its settings are view-only. You can allow changes in the Settings window" = "Эта мышь не проверена, её настройки только для просмотра. Разрешить изменения можно в окне настроек";
+"This mouse or dongle does not support that" = "Эта мышь или донгл так не умеет";
+"A different mouse is connected, the change was not written. The settings were re-read" = "Подключена другая мышь, изменение не записано. Настройки перечитаны";
+"Could not save a backup of the settings; nothing was changed" = "Не удалось сохранить резервную копию настроек, ничего не изменено";
+"Saving failed, and an unfinished copy (#%@) may be left on the mouse: it is not bound to anything; if the list shows it, delete it. The other macros and the buttons are unchanged" = "Не удалось сохранить, и на мыши могла остаться недописанная копия (№%@): она ни к чему не привязана, если она есть в списке, удали её. Остальные макросы и кнопки не тронуты";
+
+/* UI/AboutWindow.swift */
+"Diagnostics copied" = "Диагностика скопирована";
+"Diagnostics copied: paste it into the issue" = "Диагностика скопирована: вставьте её в обращение";
+"dongle " = "ключ ";
+"cable " = "кабель ";
+"Connected: " = "Подключено: ";
+"Version " = "Версия ";
+"Copy diagnostics" = "Скопировать диагностику";
+"Report an issue" = "Сообщить о проблеме";
+"MIT License" = "Лицензия MIT";
+"Not affiliated with Pulsar Gaming Gears." = "Не связано с Pulsar Gaming Gears.";
+"About" = "О программе";
+
+/* UI/MacrosSheet.swift */
+"Delete this macro?" = "Удалить макрос?";
+"Delete" = "Удалить";
+"Cancel" = "Отмена";
+"Macro \"%@\" will be removed from the mouse, and buttons using it go back to their normal action on all profiles." = "Макрос \"%@\" будет удалён с мыши, а кнопки с ним вернутся к обычному действию во всех профилях.";
+"Macros" = "Макросы";
+"New macro" = "Новый макрос";
+"Done" = "Готово";
+"Macros on untested mice are view-only for now" = "Макросы непроверенных мышей пока только для просмотра";
+"Retry" = "Повторить";
+"No macros on the mouse" = "На мыши нет макросов";
+"Reading the mouse…" = "Читаю мышь…";
+"#%@ · " = "№%@ · ";
+"%@ steps" = "%@ шагов";
+"Edit" = "Изменить";
+"Name" = "Имя";
+"For example, scroll" = "Например, прокрутка";
+"%1$@ / %2$@ steps" = "%1$@ / %2$@ шагов";
+"Repeat selection" = "Повторить выделенное";
+"Press a key or shortcut (Esc cancels)…" = "Нажми клавишу или сочетание (Esc отменяет)…";
+"Save to mouse" = "Сохранить на мышь";
+"Delay" = "Пауза";
+"Key press…" = "Клавиша (нажать и отпустить)…";
+"Key down…" = "Клавиша вниз…";
+"Key up…" = "Клавиша вверх…";
+"Mouse click" = "Клик мыши";
+"Mouse button down" = "Кнопка мыши вниз";
+"Mouse button up" = "Кнопка мыши вверх";
+"Add step" = "Добавить шаг";
+"↑ Scroll" = "↑ Прокрутка";
+"↓ Scroll" = "↓ Прокрутка";
+"Move up" = "Выше";
+"Move down" = "Ниже";
+"Duplicate" = "Дублировать";
+"Delete steps" = "Удалить шаги";
+"At most %@ steps" = "Не больше %@ шагов";
+"This key cannot be recorded" = "Эту клавишу нельзя записать";
+"Settings" = "Настройки";
+
+/* UI/MenuBarApp.swift */
+"Mouse" = "Мышь";
+"About XliteMouseControl" = "О XliteMouseControl";
+"Quit" = "Выйти";
+"Edit##menu" = "Правка";
+"Cut" = "Вырезать";
+"Copy" = "Скопировать";
+"Paste" = "Вставить";
+"Select All" = "Выбрать все";
+"Window" = "Окно";
+"Close" = "Закрыть";
+"USB cable" = "USB-кабель";
+"Signal" = "Сигнал";
+"Updated just now" = "Обновлено только что";
+"Updated" = "Обновлено";
+"Connection: USB cable" = "Подключение: USB-кабель";
+"Signal: no data" = "Связь: нет данных";
+"Signal##menu" = "Связь";
+"Could not apply the setting: " = "Не удалось применить настройку: ";
+"Move the mouse and try again" = "Пошевели мышью и попробуй ещё раз";
+", charging" = ", заряжается";
+"Applying…" = "Применяю…";
+"View-only: untested mouse" = "Только просмотр: мышь не проверена";
+"Profile" = "Профиль";
+"stage" = "ступень";
+"Custom…" = "Другое…";
+"Off##menu" = "Выключена";
+"Steady" = "Горит";
+"Breathing" = "Дышит";
+"LED" = "Подсветка";
+"Minimum" = "Минимум";
+"Brightness" = "Яркость";
+"Settings not read" = "Настройки не прочитаны";
+"Settings…" = "Настройки…";
+"Refresh" = "Обновить";
+"System" = "Как в системе";
+"Language" = "Язык";
+"%1$@ to %2$@, step %3$@" = "От %1$@ до %2$@, шаг %3$@";
+"Apply" = "Применить";
+
+/* UI/SettingsModel.swift */
+"no saved settings" = "нет сохранённых настроек";
+" #%@" = " №%@";
+"This key cannot be assigned" = "Эту клавишу нельзя назначить";
+"Saved, but the old copy (#%@) could not be deleted: it is not bound to anything and can be deleted from the list." = "Сохранено, но старую копию (№%@) удалить не удалось: она ни к чему не привязана, её можно удалить из списка.";
+
+/* UI/SettingsViews.swift */
+"Details" = "Подробнее";
+"Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"." = "Fusion использует те же команды, но изменение всё равно может пойти не так. Приложение сначала сохранит текущие настройки, и их можно будет вернуть кнопкой \"Вернуть сохранённые настройки\".";
+"Works for you? Send diagnostics from the About window." = "Работает? Отправьте диагностику из окна \"О программе\".";
+"%@ hasn't been tested with this app yet: settings are view-only." = "%@ ещё не проверялась с этим приложением: настройки только для просмотра.";
+"I understand the risks, allow changes" = "Понимаю риски, разрешить изменения";
+"Unknown mouse model, settings are view-only" = "Модель мыши не распознана, настройки только для просмотра";
+"charging" = "заряжается";
+"Untested mouse: send diagnostics from About" = "Непроверенная мышь: диагностика в окне \"О программе\"";
+"Make active" = "Сделать активным";
+"Restore saved settings" = "Вернуть сохранённые настройки";
+"Still differs: " = "Не вернулось: ";
+"Settings restored" = "Настройки восстановлены";
+"Macros…" = "Макросы…";
+"Active profile" = "Активный профиль";
+"Buttons" = "Кнопки";
+"Left button" = "Левая кнопка";
+"Right button" = "Правая кнопка";
+"Fixed" = "Не меняется";
+"Keyboard shortcut" = "Клавиша или сочетание";
+"run N times…" = "запуск N раз…";
+"Press a shortcut…" = "Нажми сочетание…";
+"Not set" = "Не задано";
+"Record…" = "Записать…";
+"Times per press" = "Раз за нажатие";
+"Assign" = "Назначить";
+"DPI steps" = "Ступени DPI";
+"Make this step active" = "Сделать ступень активной";
+"Step" = "Ступень";
+"Remove step" = "Убрать ступень";
+"Add step##dpi" = "Добавить ступень";
+"Lift-off distance" = "Высота отрыва";
+"Off" = "Выкл.";
+"Colour shows charge" = "Цвет по заряду";
+"For the active profile" = "Для активного профиля";
+"All profiles" = "Все профили";
+"Polling rate" = "Частота опроса";
+"Dongle LED" = "Индикатор донгла";
+"Connection status" = "Состояние связи";
+"Battery warning only" = "Только низкий заряд";
+"Sleep after" = "Сон через";
+"Power saving at" = "Экономия при";
+"Wheel click" = "Нажатие колеса";
+"Side rear" = "Боковая задняя";
+"Side front" = "Боковая передняя";
+"Right side rear" = "Правая боковая задняя";
+"Right side front" = "Правая боковая передняя";
+"DPI button" = "Кнопка DPI";

@@ -100,15 +100,15 @@ func copyToPasteboard(_ text: String) {
 // MARK: - Formatting
 
 func fmtSleep(_ s: Int) -> String {
-    let sec = L("с", "s"), min = L("мин", "min")
+    let sec = L("s"), min = L("min")
     return s < 60 ? "\(s) \(sec)" : (s % 60 == 0 ? "\(s / 60) \(min)" : "\(s / 60) \(min) \(s % 60) \(sec)")
 }
 func fmtLOD(_ t: UInt8) -> String {
     if t == 0 { return "?" }
-    let mm = L("мм", "mm")
+    let mm = L("mm")
     if t % 10 == 0 { return "\(t / 10) \(mm)" }
     let v = String(format: "%.1f", Double(t) / 10)
-    return (lang == .ru ? v.replacingOccurrences(of: ".", with: ",") : v) + " " + mm
+    return (usesDecimalComma(lang) ? v.replacingOccurrences(of: ".", with: ",") : v) + " " + mm
 }
-func fmtPolling(_ c: UInt8) -> String { allPollingRates.first { $0.code == c }.map { "\($0.hz) \(L("Гц", "Hz"))" } ?? String(format: "0x%02x", c) }
+func fmtPolling(_ c: UInt8) -> String { allPollingRates.first { $0.code == c }.map { "\($0.hz) \(L("Hz"))" } ?? String(format: "0x%02x", c) }
 

@@ -4,36 +4,36 @@ import Cocoa
 
 /// One entry of the button action picker: the register triple (type, a1, a2) with its names.
 struct ButtonAction {
-    let id: String, ru: String, en: String
+    let id: String, en: String
     let binding: ButtonBinding
-    var title: String { L(ru, en) }
+    var title: String { L(en) }
 }
 
 /// Picker groups, separated by dividers. Codes: pulsar-mouse-linux hid.py; the mouse click,
 /// DPI and profile ones are confirmed by the factory profiles of this mouse.
 let buttonActionGroups: [[ButtonAction]] = [
-    [ButtonAction(id: "left", ru: "Левая кнопка", en: "Left click", binding: .init(type: 1, a1: 1, a2: 0)),
-     ButtonAction(id: "right", ru: "Правая кнопка", en: "Right click", binding: .init(type: 1, a1: 2, a2: 0)),
-     ButtonAction(id: "middle", ru: "Средняя кнопка", en: "Middle click", binding: .init(type: 1, a1: 3, a2: 0)),
-     ButtonAction(id: "back", ru: "Назад", en: "Back", binding: .init(type: 1, a1: 4, a2: 0)),
-     ButtonAction(id: "forward", ru: "Вперёд", en: "Forward", binding: .init(type: 1, a1: 5, a2: 0)),
+    [ButtonAction(id: "left", en: "Left click", binding: .init(type: 1, a1: 1, a2: 0)),
+     ButtonAction(id: "right", en: "Right click", binding: .init(type: 1, a1: 2, a2: 0)),
+     ButtonAction(id: "middle", en: "Middle click", binding: .init(type: 1, a1: 3, a2: 0)),
+     ButtonAction(id: "back", en: "Back", binding: .init(type: 1, a1: 4, a2: 0)),
+     ButtonAction(id: "forward", en: "Forward", binding: .init(type: 1, a1: 5, a2: 0)),
      // Fusion GetFunctionID: scroll 03 01 / 03 FF, double-click 0E + button (left = 01).
-     ButtonAction(id: "doubleClick", ru: "Двойной клик", en: "Double-click", binding: .init(type: 0x0e, a1: 1, a2: 0)),
-     ButtonAction(id: "scrollUp", ru: "Прокрутка вверх", en: "Scroll up", binding: .init(type: 3, a1: 1, a2: 0)),
-     ButtonAction(id: "scrollDown", ru: "Прокрутка вниз", en: "Scroll down", binding: .init(type: 3, a1: 0xff, a2: 0))],
-    [ButtonAction(id: "dpiCycle", ru: "Переключить DPI по кругу", en: "Cycle DPI", binding: .init(type: 9, a1: 3, a2: 0)),
-     ButtonAction(id: "dpiUp", ru: "DPI выше", en: "DPI up", binding: .init(type: 9, a1: 1, a2: 0)),
-     ButtonAction(id: "dpiDown", ru: "DPI ниже", en: "DPI down", binding: .init(type: 9, a1: 2, a2: 0))],
-    [ButtonAction(id: "profileNext", ru: "Профиль+ (след., по кругу)", en: "Profile+ (next, wraps around)", binding: .init(type: 8, a1: 3, a2: 0)),
-     ButtonAction(id: "profilePrev", ru: "Профиль− (пред., по кругу)", en: "Profile− (previous, wraps around)", binding: .init(type: 8, a1: 4, a2: 0))],
+     ButtonAction(id: "doubleClick", en: "Double-click", binding: .init(type: 0x0e, a1: 1, a2: 0)),
+     ButtonAction(id: "scrollUp", en: "Scroll up", binding: .init(type: 3, a1: 1, a2: 0)),
+     ButtonAction(id: "scrollDown", en: "Scroll down", binding: .init(type: 3, a1: 0xff, a2: 0))],
+    [ButtonAction(id: "dpiCycle", en: "Cycle DPI", binding: .init(type: 9, a1: 3, a2: 0)),
+     ButtonAction(id: "dpiUp", en: "DPI up", binding: .init(type: 9, a1: 1, a2: 0)),
+     ButtonAction(id: "dpiDown", en: "DPI down", binding: .init(type: 9, a1: 2, a2: 0))],
+    [ButtonAction(id: "profileNext", en: "Profile+ (next, wraps around)", binding: .init(type: 8, a1: 3, a2: 0)),
+     ButtonAction(id: "profilePrev", en: "Profile− (previous, wraps around)", binding: .init(type: 8, a1: 4, a2: 0))],
     // Media: type 0d, HID consumer usage as a1 = low byte, a2 = high byte.
-    [ButtonAction(id: "play", ru: "Пуск / пауза", en: "Play / Pause", binding: .init(type: 0x0d, a1: 0xcd, a2: 0)),
-     ButtonAction(id: "next", ru: "Следующий трек", en: "Next track", binding: .init(type: 0x0d, a1: 0xb5, a2: 0)),
-     ButtonAction(id: "prev", ru: "Предыдущий трек", en: "Previous track", binding: .init(type: 0x0d, a1: 0xb6, a2: 0)),
-     ButtonAction(id: "volUp", ru: "Громкость выше", en: "Volume up", binding: .init(type: 0x0d, a1: 0xe9, a2: 0)),
-     ButtonAction(id: "volDown", ru: "Громкость ниже", en: "Volume down", binding: .init(type: 0x0d, a1: 0xea, a2: 0)),
-     ButtonAction(id: "mute", ru: "Без звука", en: "Mute", binding: .init(type: 0x0d, a1: 0xe2, a2: 0))],
-    [ButtonAction(id: "disabled", ru: "Отключена", en: "Disabled", binding: .init(type: 0, a1: 0, a2: 0))],
+    [ButtonAction(id: "play", en: "Play / Pause", binding: .init(type: 0x0d, a1: 0xcd, a2: 0)),
+     ButtonAction(id: "next", en: "Next track", binding: .init(type: 0x0d, a1: 0xb5, a2: 0)),
+     ButtonAction(id: "prev", en: "Previous track", binding: .init(type: 0x0d, a1: 0xb6, a2: 0)),
+     ButtonAction(id: "volUp", en: "Volume up", binding: .init(type: 0x0d, a1: 0xe9, a2: 0)),
+     ButtonAction(id: "volDown", en: "Volume down", binding: .init(type: 0x0d, a1: 0xea, a2: 0)),
+     ButtonAction(id: "mute", en: "Mute", binding: .init(type: 0x0d, a1: 0xe2, a2: 0))],
+    [ButtonAction(id: "disabled", en: "Disabled", binding: .init(type: 0, a1: 0, a2: 0))],
 ]
 let buttonActions = buttonActionGroups.flatMap { $0 }
 
@@ -51,20 +51,20 @@ func macroTag(_ type: UInt8, _ id: Int, count: Int = 0) -> String { "macro:\(typ
 /// Mode wording of a macro binding: "repeat while held", "toggle repeat", "run 3 times".
 func macroModeText(_ type: UInt8, count: Int = 0) -> String {
     switch type {
-    case 4: return L("запуск \(count) раз", "run \(count) times")
-    case 5: return L("пока зажата", "repeat while held")
-    default: return L("по переключению", "toggle repeat")
+    case 4: return L("run %@ times", count)
+    case 5: return L("repeat while held")
+    default: return L("toggle repeat")
     }
 }
 
 /// "scroll down — repeat while held"; the macro's number when its name is not known.
 func macroText(_ b: ButtonBinding, names: [UInt16: String] = [:]) -> String {
     let id = UInt16(b.a1) | UInt16(b.a2) << 8
-    return (names[id] ?? L("Макрос", "Macro") + " \(id)") + " — " + macroModeText(b.type, count: Int(b.a3))
+    return (names[id] ?? L("Macro") + " \(id)") + " — " + macroModeText(b.type, count: Int(b.a3))
 }
 
 func customText(_ b: ButtonBinding) -> String {
-    L("Другое", "Custom") + String(format: " (%02x %02x %02x)", b.type, b.a1, b.a2)
+    L("Custom") + String(format: " (%02x %02x %02x)", b.type, b.a1, b.a2)
 }
 
 /// macOS virtual key code (ANSI layout) -> HID keyboard usage.
@@ -93,7 +93,7 @@ func hidName(_ u: UInt8) -> String {
     case 0x27: return "0"
     case 0x3a...0x45: return "F\(u - 0x3a + 1)"
     default:
-        let names: [UInt8: String] = [0x28: "↩", 0x29: "⎋", 0x2a: "⌫", 0x2b: "⇥", 0x2c: L("Пробел", "Space"), 0x2d: "-", 0x2e: "=",
+        let names: [UInt8: String] = [0x28: "↩", 0x29: "⎋", 0x2a: "⌫", 0x2b: "⇥", 0x2c: L("Space"), 0x2d: "-", 0x2e: "=",
             0x2f: "[", 0x30: "]", 0x31: "\\", 0x33: ";", 0x34: "'", 0x35: "`", 0x36: ",", 0x37: ".", 0x38: "/",
             0x49: "Ins", 0x4a: "↖", 0x4b: "⇞", 0x4c: "⌦", 0x4d: "↘", 0x4e: "⇟", 0x4f: "→", 0x50: "←", 0x51: "↓", 0x52: "↑"]
         return names[u] ?? String(format: "0x%02x", u)

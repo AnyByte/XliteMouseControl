@@ -161,7 +161,7 @@ func restoreChanges(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?, have:
 /// They count as "still differs": a baseline is deleted only when everything in it was checked.
 func restoreUnchecked(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?) -> [String] {
     onlyProfile == nil && s.dongleLED != nil && link.dongle != .k8LED
-        ? [L("Светодиод донгла: на этом подключении не проверен", "dongle LED: not checked on this connection")] : []
+        ? [L("dongle LED: not checked on this connection")] : []
 }
 
 /// Labels of the items that differ ("profile 5: lift-off", "polling"), without repeats, in order.

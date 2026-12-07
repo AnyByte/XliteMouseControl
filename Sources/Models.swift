@@ -135,7 +135,7 @@ struct Link: Equatable {
     var realModel: MouseModel? = nil
 
     var wired: Bool { dongle == nil }
-    var name: String { model?.name ?? L("Pulsar (неизвестная модель)", "Pulsar (unknown model)") }
+    var name: String { model?.name ?? L("Pulsar (unknown model)") }
     var trusted: Bool { model?.tested == true }
     var pollingRates: [(hz: Int, code: UInt8)] { ratesOf(dongle) }
     var dpiMax: Int { model?.dpiMax ?? 32000 }

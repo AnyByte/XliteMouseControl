@@ -52,32 +52,23 @@ enum HIDError: Error, Equatable {
 
     var text: String {
         switch self {
-        case .noDongle: return L("Нет ни донгла, ни мыши по USB", "No dongle or USB mouse found")
-        case .writeFailed: return L("Ошибка записи в устройство", "Write to the device failed")
-        case .asleep: return L("Мышь спит", "Mouse is asleep")
-        case .noAnswer: return L("Мышь не ответила", "Mouse did not answer")
-        case .verifyFailed: return L("Мышь не приняла значение", "Mouse rejected the value")
-        case .badValue: return L("Недопустимое значение", "Invalid value")
-        case .macroTooLong: return L("Макрос не помещается в память мыши", "Macro is too long for the mouse's memory")
-        case .allocateRefused: return L("Мышь не приняла макрос: он не помещается в память или её ответ потерялся",
-                                        "The mouse did not take the macro: too long for its memory, or its answer was lost")
-        case .macroNoRoom: return L("Новая версия не поместилась в память мыши рядом со старой (или ответ мыши потерялся); старый макрос не тронут",
-                                    "The new version did not fit in the mouse's memory next to the old one (or the mouse's answer was lost); the old macro is unchanged")
-        case .macroRebindFailed: return L("Не удалось перевести кнопки на новую версию макроса; кнопки и старый макрос остались как были",
-                                          "Could not move the buttons to the new version; the buttons and the old macro are as they were")
-        case .macroBothCopies: return L("Не удалось перевести кнопки на новую версию и вернуть их обратно: на мыши остались обе версии макроса, и обе работают. Проверь кнопки",
-                                        "Could not move the buttons to the new version or back: both versions of the macro are on the mouse, and both work. Check the buttons")
-        case .macroNoFreeID: return L("На мыши нет свободного номера для макроса (правке нужен ещё один, ненадолго). Удали ненужный макрос или переназначь кнопки, которые ещё указывают на удалённый",
-                                      "No free macro number on the mouse (an edit briefly needs one more). Delete a macro you do not need, or reassign buttons that still point at a deleted one")
-        case .readOnly: return L("Эта мышь не проверена, её настройки только для просмотра. Разрешить изменения можно в окне настроек",
-                                 "This mouse is untested, its settings are view-only. You can allow changes in the Settings window")
-        case .notSupported: return L("Эта мышь или донгл так не умеет", "This mouse or dongle does not support that")
-        case .mouseChanged: return L("Подключена другая мышь, изменение не записано. Настройки перечитаны",
-                                     "A different mouse is connected, the change was not written. The settings were re-read")
-        case .snapshotFailed: return L("Не удалось сохранить резервную копию настроек, ничего не изменено",
-                                       "Could not save a backup of the settings; nothing was changed")
-        case .macroCopyLeft(let id): return L("Не удалось сохранить, и на мыши могла остаться недописанная копия (№\(id)): она ни к чему не привязана, если она есть в списке, удали её. Остальные макросы и кнопки не тронуты",
-                                              "Saving failed, and an unfinished copy (#\(id)) may be left on the mouse: it is not bound to anything; if the list shows it, delete it. The other macros and the buttons are unchanged")
+        case .noDongle: return L("No dongle or USB mouse found")
+        case .writeFailed: return L("Write to the device failed")
+        case .asleep: return L("Mouse is asleep")
+        case .noAnswer: return L("Mouse did not answer")
+        case .verifyFailed: return L("Mouse rejected the value")
+        case .badValue: return L("Invalid value")
+        case .macroTooLong: return L("Macro is too long for the mouse's memory")
+        case .allocateRefused: return L("The mouse did not take the macro: too long for its memory, or its answer was lost")
+        case .macroNoRoom: return L("The new version did not fit in the mouse's memory next to the old one (or the mouse's answer was lost); the old macro is unchanged")
+        case .macroRebindFailed: return L("Could not move the buttons to the new version; the buttons and the old macro are as they were")
+        case .macroBothCopies: return L("Could not move the buttons to the new version or back: both versions of the macro are on the mouse, and both work. Check the buttons")
+        case .macroNoFreeID: return L("No free macro number on the mouse (an edit briefly needs one more). Delete a macro you do not need, or reassign buttons that still point at a deleted one")
+        case .readOnly: return L("This mouse is untested, its settings are view-only. You can allow changes in the Settings window")
+        case .notSupported: return L("This mouse or dongle does not support that")
+        case .mouseChanged: return L("A different mouse is connected, the change was not written. The settings were re-read")
+        case .snapshotFailed: return L("Could not save a backup of the settings; nothing was changed")
+        case .macroCopyLeft(let id): return L("Saving failed, and an unfinished copy (#%@) may be left on the mouse: it is not bound to anything; if the list shows it, delete it. The other macros and the buttons are unchanged", id)
         }
     }
 }

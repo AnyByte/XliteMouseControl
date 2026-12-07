@@ -87,7 +87,7 @@ final class SettingsModel: ObservableObject {
                 self.restoring = false
                 switch r {
                 case .success(let left?): done(left, nil)
-                case .success(nil): done([L("нет сохранённых настроек", "no saved settings")], nil)
+                case .success(nil): done([L("no saved settings")], nil)
                 case .failure(let e): done(nil, e)
                 }
                 self.refreshSnapshotFlag()
@@ -107,7 +107,7 @@ final class SettingsModel: ObservableObject {
     /// A macro's name in menus: two macros of one name (a copy a failed save left) get their number, as the list
     /// and the messages name them.
     func macroLabel(_ mac: Macro) -> String {
-        macros.contains { $0.id != mac.id && $0.name == mac.name } ? mac.name + L(" №\(mac.id)", " #\(mac.id)") : mac.name
+        macros.contains { $0.id != mac.id && $0.name == mac.name } ? mac.name + L(" #%@", mac.id) : mac.name
     }
     /// The macros whose names a save must not take: a copy a failed save left (.macroCopyLeft) carries the name
     /// still in the editor, and saving again must stay possible without closing the editor (that drops its steps).
@@ -420,7 +420,7 @@ final class SettingsModel: ObservableObject {
             if let hid = hidFromKeyCode[e.keyCode] {
                 self.setButton(rid, ButtonBinding(type: 2, a1: hidModifiers(e.modifierFlags), a2: hid))
             } else {
-                self.error = L("Эту клавишу нельзя назначить", "This key cannot be assigned")
+                self.error = L("This key cannot be assigned")
             }
             return nil
         }
@@ -483,8 +483,7 @@ final class SettingsModel: ObservableObject {
                     // The edit moved to a new id: a "run N times" still waiting for Assign follows it.
                     self.pendingRun = self.pendingRun.mapValues { $0 == macro.id ? s.macro.id : $0 }
                     if s.oldLeft {
-                        self.macroNotice = L("Сохранено, но старую копию (№\(macro.id)) удалить не удалось: она ни к чему не привязана, её можно удалить из списка.",
-                                             "Saved, but the old copy (#\(macro.id)) could not be deleted: it is not bound to anything and can be deleted from the list.")
+                        self.macroNotice = L("Saved, but the old copy (#%@) could not be deleted: it is not bound to anything and can be deleted from the list.", macro.id)
                     }
                 }
                 if macro.id != 0 {   // an edit moved its buttons to the new id on any profile (or back, or half way)

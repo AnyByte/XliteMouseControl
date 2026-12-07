@@ -92,18 +92,18 @@ func macroNameOthers(_ list: [Macro], editing: UInt16?) -> [String] {
 /// Why a macro cannot be saved, nil when it can. `others` are the other macros' names.
 func macroProblem(name: String, events: [MacroEvent], others: [String]) -> String? {
     let n = name.trimmingCharacters(in: .whitespaces)
-    if n.isEmpty { return L("Введи имя", "Enter a name") }
-    if name.utf16.count > macroMaxName { return L("Имя длиннее \(macroMaxName) символов", "Name is longer than \(macroMaxName) characters") }
-    if others.contains(where: { $0.lowercased() == n.lowercased() }) { return L("Макрос с таким именем уже есть", "A macro with this name already exists") }
-    if events.isEmpty { return L("Добавь хотя бы один шаг", "Add at least one step") }
-    if events.count > macroMaxEvents { return L("Больше \(macroMaxEvents) шагов", "More than \(macroMaxEvents) steps") }
+    if n.isEmpty { return L("Enter a name") }
+    if name.utf16.count > macroMaxName { return L("Name is longer than %@ characters", macroMaxName) }
+    if others.contains(where: { $0.lowercased() == n.lowercased() }) { return L("A macro with this name already exists") }
+    if events.isEmpty { return L("Add at least one step") }
+    if events.count > macroMaxEvents { return L("More than %@ steps", macroMaxEvents) }
     return nil
 }
 
 // MARK: Macro text
 
-let mouseButtonNames: [(mask: UInt8, ru: String, en: String)] = [
-    (1, "левая", "left"), (2, "правая", "right"), (4, "средняя", "middle"), (8, "назад", "back"), (16, "вперёд", "forward")]
+let mouseButtonNames: [(mask: UInt8, en: String)] = [
+    (1, "left"), (2, "right"), (4, "middle"), (8, "back"), (16, "forward")]
 
 func macroModifierText(_ m: UInt8) -> String {
     (m & 0x11 != 0 ? "⌃" : "") + (m & 0x44 != 0 ? "⌥" : "") + (m & 0x22 != 0 ? "⇧" : "") + (m & 0x88 != 0 ? "⌘" : "")
@@ -113,13 +113,13 @@ func macroEventText(_ e: MacroEvent) -> String {
     func hex(_ b: [UInt8]) -> String { b.map { String(format: "%02x", $0) }.joined(separator: " ") }
     switch e {
     case .mouse(let down, let b):
-        let name = mouseButtonNames.first { $0.mask == b }.map { L($0.ru, $0.en) } ?? "\(b)"
-        return L("Мышь: \(name) кнопка ", "Mouse: \(name) button ") + (down ? L("вниз", "down") : L("вверх", "up"))
-    case .key(let down, let u): return L("Клавиша ", "Key ") + hidName(u) + (down ? L(" нажата", " down") : L(" отпущена", " up"))
-    case .modifier(let down, let m): return L("Модификатор ", "Modifier ") + macroModifierText(m) + (down ? L(" нажат", " down") : L(" отпущен", " up"))
-    case .wheel(let up): return up ? L("Прокрутка вверх", "Scroll up") : L("Прокрутка вниз", "Scroll down")
-    case .delay(let ms): return L("Пауза ", "Delay ") + "\(ms) " + L("мс", "ms")
-    case .unknown(let b): return L("Записанный шаг", "Recorded step") + " (\(hex(b)))"
+        let name = mouseButtonNames.first { $0.mask == b }.map { L($0.en) } ?? "\(b)"
+        return L("Mouse: %@ button ", name) + (down ? L("down") : L("up"))
+    case .key(let down, let u): return L("Key ") + hidName(u) + (down ? L(" down", context: "key") : L(" up", context: "key"))
+    case .modifier(let down, let m): return L("Modifier ") + macroModifierText(m) + (down ? L(" down", context: "modifier") : L(" up", context: "modifier"))
+    case .wheel(let up): return up ? L("Scroll up") : L("Scroll down")
+    case .delay(let ms): return L("Delay ") + "\(ms) " + L("ms")
+    case .unknown(let b): return L("Recorded step") + " (\(hex(b)))"
     }
 }
 
@@ -133,15 +133,15 @@ func macroSummary(_ events: [MacroEvent]) -> String {
         switch (e, next) {
         case (.key(true, let u), .key(false, let v)?) where u == v: parts.append(hidName(u)); i += 2; continue
         case (.mouse(true, let b), .mouse(false, let c)?) where b == c:
-            parts.append(L("клик", "click") + " " + (mouseButtonNames.first { $0.mask == b }.map { L($0.ru, $0.en) } ?? "\(b)")); i += 2; continue
+            parts.append(L("click") + " " + (mouseButtonNames.first { $0.mask == b }.map { L($0.en) } ?? "\(b)")); i += 2; continue
         default: break
         }
         switch e {
-        case .wheel(let up): parts.append(up ? "↑ " + L("прокрутка", "scroll") : "↓ " + L("прокрутка", "scroll"))
-        case .delay(let ms): parts.append("\(ms) " + L("мс", "ms"))
+        case .wheel(let up): parts.append(up ? "↑ " + L("scroll") : "↓ " + L("scroll"))
+        case .delay(let ms): parts.append("\(ms) " + L("ms"))
         case .key(let down, let u): parts.append(hidName(u) + (down ? "↓" : "↑"))
         case .modifier(let down, let m): parts.append(macroModifierText(m) + (down ? "↓" : "↑"))
-        case .mouse(let down, let b): parts.append((mouseButtonNames.first { $0.mask == b }.map { L($0.ru, $0.en) } ?? "\(b)") + (down ? "↓" : "↑"))
+        case .mouse(let down, let b): parts.append((mouseButtonNames.first { $0.mask == b }.map { L($0.en) } ?? "\(b)") + (down ? "↓" : "↑"))
         case .unknown: parts.append("…")
         }
         i += 1
@@ -257,7 +257,7 @@ func listMacros(_ d: Dongle) -> Result<[Macro], HIDError> {
         for id in ids {
             switch readMacroRaw(d, id: id) {
             case .failure(.badValue):   // one odd macro must not hide the others (or its own Delete)
-                out.append(Macro(id: id, name: L("Макрос \(id) (не читается)", "Macro \(id) (unreadable)"), events: [], unreadable: true))
+                out.append(Macro(id: id, name: L("Macro %@ (unreadable)", id), events: [], unreadable: true))
             case .failure(let e): return .failure(e)
             case .success(let m): out.append(Macro(id: id, name: m.name, events: decodeMacro(m.data)))
             }

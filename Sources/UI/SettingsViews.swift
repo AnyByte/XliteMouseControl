@@ -115,12 +115,11 @@ struct UntestedInfoButton: View {
     var body: some View {
         Button { shown.toggle() } label: { Image(systemName: "info.circle") }
             .buttonStyle(.borderless)
-            .help(L("Подробнее", "Details"))
+            .help(L("Details"))
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L("Fusion использует те же команды, но изменение всё равно может пойти не так. Приложение сначала сохранит текущие настройки, и их можно будет вернуть кнопкой \"Вернуть сохранённые настройки\".",
-                           "Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"."))
-                    Text(L("Работает? Отправьте диагностику из окна \"О программе\".", "Works for you? Send diagnostics from the About window."))
+                    Text(L("Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"."))
+                    Text(L("Works for you? Send diagnostics from the About window."))
                         .foregroundColor(.secondary)
                 }
                 .font(.callout)
@@ -135,11 +134,11 @@ struct SettingsView: View {
     @ObservedObject var m: SettingsModel
     @State private var showMacros = CommandLine.arguments.contains("--macros-sheet")   // test aid: open the sheet at launch
 
-    private let buttonRows: [(id: UInt8, ru: String, en: String)] = [
-        (0x03, "Нажатие колеса", "Wheel click"), (0x04, "Боковая задняя", "Side rear"),
-        (0x05, "Боковая передняя", "Side front"),
-        (0x06, "Правая боковая задняя", "Right side rear"), (0x07, "Правая боковая передняя", "Right side front"),
-        (0x0B, "Кнопка DPI", "DPI button"),
+    private let buttonRows: [(id: UInt8, en: String)] = [
+        (0x03, "Wheel click"), (0x04, "Side rear"),
+        (0x05, "Side front"),
+        (0x06, "Right side rear"), (0x07, "Right side front"),
+        (0x0B, "DPI button"),
     ]
 
     var body: some View {
@@ -162,12 +161,11 @@ struct SettingsView: View {
                 if let e = m.error { banner(e) }
                 if m.loadedOK, let l = m.link, m.viewOnly {
                     if let model = l.model {
-                        infoBanner(L("\(model.name) ещё не проверялась с этим приложением: настройки только для просмотра.",
-                                     "\(model.name) hasn't been tested with this app yet: settings are view-only."),
-                                   button: (L("Понимаю риски, разрешить изменения", "I understand the risks, allow changes"), { m.allowUntested = true }),
+                        infoBanner(L("%@ hasn't been tested with this app yet: settings are view-only.", model.name),
+                                   button: (L("I understand the risks, allow changes"), { m.allowUntested = true }),
                                    details: true)
                     } else {
-                        infoBanner(L("Модель мыши не распознана, настройки только для просмотра", "Unknown mouse model, settings are view-only"))
+                        infoBanner(L("Unknown mouse model, settings are view-only"))
                     }
                 }
                 if let n = m.notice { infoBanner(n) }
@@ -200,7 +198,7 @@ struct SettingsView: View {
                 HStack(spacing: 14) {
                     if let b = m.battery {
                         if let pct = b.percent {
-                            Label("\(pct) %" + (b.charging ? " · " + L("заряжается", "charging") : ""),
+                            Label("\(pct) %" + (b.charging ? " · " + L("charging") : ""),
                                   systemImage: b.charging ? "bolt.fill" : "battery.100")
                         }
                     }
@@ -209,7 +207,7 @@ struct SettingsView: View {
                 .font(.callout).foregroundColor(.secondary)
                 if m.link?.model?.tested == false && !m.viewOnly {   // consent given: the banner is gone, the hint stays small
                     HStack(spacing: 4) {
-                        Text(L("Непроверенная мышь: диагностика в окне \"О программе\"", "Untested mouse: send diagnostics from About"))
+                        Text(L("Untested mouse: send diagnostics from About"))
                             .font(.caption).foregroundColor(.secondary)
                         UntestedInfoButton()
                     }
@@ -218,26 +216,26 @@ struct SettingsView: View {
             if m.loading { ProgressView().controlSize(.small) }
             Spacer(minLength: 16)
             if m.active != 0 && m.selected != m.active {
-                Button(L("Сделать активным", "Make active")) { m.makeActive() }
+                Button(L("Make active")) { m.makeActive() }
                     .modifier(GlassButton(prominent: true))
                     .disabled(!m.canWrite)
             }
             if m.link?.model?.tested == false && m.hasSnapshot {
-                Button(L("Вернуть сохранённые настройки", "Restore saved settings")) {
+                Button(L("Restore saved settings")) {
                     m.notice = nil
                     m.restore { failed, err in
                         if let err { m.notice = err.text }
-                        else if let f = failed, !f.isEmpty { m.notice = L("Не вернулось: ", "Still differs: ") + f.joined(separator: ", ") }
-                        else { m.notice = L("Настройки восстановлены", "Settings restored") }
+                        else if let f = failed, !f.isEmpty { m.notice = L("Still differs: ") + f.joined(separator: ", ") }
+                        else { m.notice = L("Settings restored") }
                     }
                 }
                 .modifier(GlassButton())
                 .disabled(!m.canWrite)
             }
-            Button { m.stopRecording(); showMacros = true } label: { Label(L("Макросы…", "Macros…"), systemImage: "list.bullet.rectangle") }
+            Button { m.stopRecording(); showMacros = true } label: { Label(L("Macros…"), systemImage: "list.bullet.rectangle") }
                 .modifier(GlassButton())
                 .disabled(m.loadedOK == false)
-            Text(L("Профиль", "Profile")).foregroundColor(.secondary)
+            Text(L("Profile")).foregroundColor(.secondary)
             chipRow
         }
     }
@@ -264,7 +262,7 @@ struct SettingsView: View {
                     .frame(minWidth: 22)
                 }
                 .modifier(GlassButton(prominent: n == m.selected))
-                .help(n == m.active ? L("Активный профиль", "Active profile") : L("Профиль", "Profile") + " \(i)")
+                .help(n == m.active ? L("Active profile") : L("Profile") + " \(i)")
             }
         }
     }
@@ -288,7 +286,7 @@ struct SettingsView: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.yellow)
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Button(L("Повторить", "Retry")) { m.error = nil; m.reload(keepSelected: true) }.modifier(GlassButton())
+            Button(L("Retry")) { m.error = nil; m.reload(keepSelected: true) }.modifier(GlassButton())
             // Nothing loaded yet: closing the banner would leave an empty window with no way to retry.
             if m.loadedOK { Button { m.error = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless) }
         }
@@ -300,17 +298,17 @@ struct SettingsView: View {
     // MARK: Buttons
 
     private func buttonsCard(_ s: Settings) -> some View {
-        Card(title: L("Кнопки", "Buttons")) {
+        Card(title: L("Buttons")) {
             VStack(spacing: 8) {
-                ForEach(Array([(UInt8(1), L("Левая кнопка", "Left button")), (2, L("Правая кнопка", "Right button"))].enumerated()), id: \.offset) { _, r in
+                ForEach(Array([(UInt8(1), L("Left button")), (2, L("Right button"))].enumerated()), id: \.offset) { _, r in
                     Row(label: r.1) {
-                        Label(L("Не меняется", "Fixed"), systemImage: "lock.fill").font(.callout).foregroundColor(.secondary)
+                        Label(L("Fixed"), systemImage: "lock.fill").font(.callout).foregroundColor(.secondary)
                     }
                     if r.0 == 1 { Divider() }
                 }
                 ForEach(Array(buttonRows.filter { (m.link?.buttonIDs ?? [0x01, 0x02, 0x03, 0x04, 0x05, 0x0B]).contains($0.id) }.enumerated()), id: \.offset) { _, r in
                     Divider()
-                    buttonRow(r.id, L(r.ru, r.en), s.buttons[r.id] ?? ButtonBinding(type: 0, a1: 0, a2: 0))
+                    buttonRow(r.id, L(r.en), s.buttons[r.id] ?? ButtonBinding(type: 0, a1: 0, a2: 0))
                 }
             }
         }
@@ -332,13 +330,13 @@ struct SettingsView: View {
                         ForEach(group, id: \.id) { Text($0.title).tag($0.id) }
                     }
                     Divider()
-                    Text(L("Клавиша или сочетание", "Keyboard shortcut")).tag("key")
+                    Text(L("Keyboard shortcut")).tag("key")
                     if !listed.isEmpty {
                         Divider()
                         ForEach(listed, id: \.id) { mac in
                             Text("\(m.macroLabel(mac)) — " + macroModeText(5)).tag(macroTag(5, Int(mac.id)))
                             Text("\(m.macroLabel(mac)) — " + macroModeText(6)).tag(macroTag(6, Int(mac.id)))
-                            Text("\(m.macroLabel(mac)) — " + L("запуск N раз…", "run N times…")).tag("runN:\(mac.id)")
+                            Text("\(m.macroLabel(mac)) — " + L("run N times…")).tag("runN:\(mac.id)")
                         }
                     }
                     // A binding to a macro that is not in the list above (deleted, unread) or a count of its own.
@@ -347,7 +345,7 @@ struct SettingsView: View {
                     }
                     // A "run N times" still waiting for Assign while the list is not shown: the picker needs its tag.
                     if let rid = runID, sel == "runN:\(rid)", !listed.contains(where: { $0.id == rid }) {
-                        Text((macroNames[rid] ?? L("Макрос", "Macro") + " \(rid)") + " — " + L("запуск N раз…", "run N times…")).tag(sel)
+                        Text((macroNames[rid] ?? L("Macro") + " \(rid)") + " — " + L("run N times…")).tag(sel)
                     }
                     if sel == "custom" { Text(customText(b)).tag("custom") }
                 }
@@ -358,11 +356,11 @@ struct SettingsView: View {
             if sel == "key" {
                 HStack(spacing: 10) {
                     Spacer()
-                    Text(m.recording == id ? L("Нажми сочетание…", "Press a shortcut…")
-                         : (b.type == 2 && !m.pendingKey.contains(id) ? shortcutText(b) : L("Не задано", "Not set")))
+                    Text(m.recording == id ? L("Press a shortcut…")
+                         : (b.type == 2 && !m.pendingKey.contains(id) ? shortcutText(b) : L("Not set")))
                         .font(.system(.body, design: .rounded).weight(.medium))
                         .foregroundColor(m.recording == id || m.pendingKey.contains(id) ? .secondary : .primary)
-                    Button(m.recording == id ? L("Отмена", "Cancel") : L("Записать…", "Record…")) { m.toggleRecording(id) }
+                    Button(m.recording == id ? L("Cancel") : L("Record…")) { m.toggleRecording(id) }
                         .modifier(GlassButton(prominent: m.recording == id))
                 }
             }
@@ -370,10 +368,10 @@ struct SettingsView: View {
                 let count = Binding(get: { m.runCount[id] ?? max(Int(b.a3), 1) }, set: { m.runCount[id] = min(max($0, 1), 255) })
                 HStack(spacing: 10) {
                     Spacer()
-                    Text(L("Раз за нажатие", "Times per press"))
+                    Text(L("Times per press"))
                     Text("\(count.wrappedValue)").monospacedDigit().frame(minWidth: 28, alignment: .trailing)
                     Stepper("", value: count, in: 1...255).labelsHidden()
-                    Button(L("Назначить", "Assign")) { m.chooseAction(id, macroTag(4, Int(mid), count: count.wrappedValue)) }
+                    Button(L("Assign")) { m.chooseAction(id, macroTag(4, Int(mid), count: count.wrappedValue)) }
                         .modifier(GlassButton(prominent: runID != nil))
                         .disabled(m.macroBusy)   // a save or delete may move or remove this id
                 }
@@ -385,7 +383,7 @@ struct SettingsView: View {
 
     private func dpiCard(_ s: Settings) -> some View {
         let steps = s.steps
-        return Card(title: L("Ступени DPI", "DPI steps")) {
+        return Card(title: L("DPI steps")) {
             VStack(spacing: 8) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, v in
                     HStack(spacing: 8) {
@@ -394,8 +392,8 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.borderless)
                         .foregroundColor(s.activeStage == i + 1 ? .accentColor : .secondary)
-                        .help(L("Сделать ступень активной", "Make this step active"))
-                        Text("\(L("Ступень", "Step")) \(i + 1)").lineLimit(1).fixedSize()
+                        .help(L("Make this step active"))
+                        Text("\(L("Step")) \(i + 1)").lineLimit(1).fixedSize()
                         Spacer(minLength: 4)
                         // Rows are keyed by position: a value committed after the table or the profile changed would land
                         // in another step or profile, so it is dropped (the actions above end editing first).
@@ -413,20 +411,20 @@ struct SettingsView: View {
                         Button { m.removeStep(i, of: steps.count) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
                             .disabled(steps.count <= 1)
-                            .help(L("Убрать ступень", "Remove step"))
+                            .help(L("Remove step"))
                     }
                     if i < steps.count - 1 { Divider() }
                 }
                 if steps.count < 6 {
                     HStack {
-                        Button { m.addStep() } label: { Label(L("Добавить ступень", "Add step"), systemImage: "plus") }
+                        Button { m.addStep() } label: { Label(L("Add step", context: "dpi"), systemImage: "plus") }
                             .modifier(GlassButton())
                         Spacer()
                     }
                     .padding(.top, 2)
                 }
                 Divider()
-                Row(label: L("Высота отрыва", "Lift-off distance")) {
+                Row(label: L("Lift-off distance")) {
                     Picker("", selection: m.profileValue(\.lodTenths, 10, key: "lod", { Change.lod($0) })) {
                         ForEach(m.liftOffOptions(current: s.lodTenths), id: \.self) { Text(fmtLOD($0)).tag($0) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
@@ -443,7 +441,7 @@ struct SettingsView: View {
     }
 
     private func ledStrip(_ s: Settings) -> some View {
-        let names = [L("Выкл.", "Off"), L("Горит", "Steady"), L("Дышит", "Breathing")]
+        let names = [L("Off"), L("Steady"), L("Breathing")]
         let effect = m.profileValue(\.ledEffect, 0, key: "led", { Change.ledEffect($0) })
         let brightness = Binding<Double>(
             get: { Double(s.ledBrightness) / 255 * 100 },
@@ -452,20 +450,20 @@ struct SettingsView: View {
                 m.profileValue(\.ledBrightness, 0, key: "bright", delay: 0.4, { Change.ledBrightness($0) }).wrappedValue = raw
             })
         return HStack(spacing: 18) {
-            Text(L("Подсветка", "LED")).font(.headline)
+            Text(L("LED")).font(.headline)
             Picker("", selection: effect) {
                 ForEach(0..<3, id: \.self) { Text(names[$0]).tag(UInt8($0)) }
             }.labelsHidden().pickerStyle(.segmented).fixedSize()
             if s.ledEffect != 0 {
-                Text(L("Яркость", "Brightness"))
+                Text(L("Brightness"))
                 Slider(value: brightness, in: 0...100).frame(minWidth: 120)
                 Text("\(Int(brightness.wrappedValue.rounded())) %").monospacedDigit().frame(width: 44, alignment: .trailing)
             }
             Spacer(minLength: 12)
             if m.link?.hasBattery ?? true {
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(L("Цвет по заряду", "Colour shows charge"))
-                    Text(L("Для активного профиля", "For the active profile")).font(.caption).foregroundColor(.secondary)
+                    Text(L("Colour shows charge"))
+                    Text(L("For the active profile")).font(.caption).foregroundColor(.secondary)
                 }
                 Toggle("", isOn: Binding(get: { m.colorByCharge }, set: { m.setColorByCharge($0) }))
                     .labelsHidden().toggleStyle(.switch)
@@ -481,22 +479,22 @@ struct SettingsView: View {
     private var globalCard: some View {
         let g = m.globals
         func menuList(_ base: [Int], _ cur: Int) -> [Int] { base.contains(cur) ? base : (base + [cur]).sorted() }
-        return Card(title: L("Все профили", "All profiles")) {
+        return Card(title: L("All profiles")) {
             VStack(spacing: 8) {
-                Row(label: L("Частота опроса", "Polling rate")) {
+                Row(label: L("Polling rate")) {
                     Picker("", selection: m.globalValue(\.polling, key: "polling", { Change.polling($0) })) {
                         ForEach(m.link.map { pollingChoices($0, current: g.polling) } ?? pollingRates(for: nil).map { $0.code }, id: \.self) { Text(fmtPolling($0)).tag($0) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
                 }
                 Divider()
                 if m.link?.dongle == .k8LED, let led = g.dongleLED {
-                    Row(label: L("Индикатор донгла", "Dongle LED")) {
+                    Row(label: L("Dongle LED")) {
                         Picker("", selection: Binding(get: { led }, set: { v in
                             m.globals.dongleLED = v
                             m.commit("global.dongleled", profile: m.selected, .dongleLED(v))
                         })) {
                             ForEach(menuList([1, 2], Int(led)), id: \.self) { v in
-                                Text(v == 1 ? L("Состояние связи", "Connection status") : v == 2 ? L("Только низкий заряд", "Battery warning only") : String(format: "0x%02x", v)).tag(UInt8(v))
+                                Text(v == 1 ? L("Connection status") : v == 2 ? L("Battery warning only") : String(format: "0x%02x", v)).tag(UInt8(v))
                             }
                         }.labelsHidden().pickerStyle(.menu).fixedSize()
                     }
@@ -510,18 +508,18 @@ struct SettingsView: View {
                 Divider()
                 Row(label: "Debounce") {
                     Picker("", selection: m.globalValue(\.debounce, key: "debounce", { Change.debounce($0) })) {
-                        ForEach(menuList(debounceChoices(m.link), Int(g.debounce)), id: \.self) { Text("\($0) \(L("мс", "ms"))").tag(UInt8($0)) }
+                        ForEach(menuList(debounceChoices(m.link), Int(g.debounce)), id: \.self) { Text("\($0) \(L("ms"))").tag(UInt8($0)) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
                 }
                 if m.link?.hasBattery ?? true {
                 Divider()
-                Row(label: L("Сон через", "Sleep after")) {
+                Row(label: L("Sleep after")) {
                     Picker("", selection: m.globalValue(\.sleepSeconds, key: "sleep", { Change.sleep($0) })) {
                         ForEach(menuList([30, 60, 120, 180, 300, 600, 900], g.sleepSeconds), id: \.self) { Text(fmtSleep($0)).tag($0) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()
                 }
                 Divider()
-                Row(label: L("Экономия при", "Power saving at")) {
+                Row(label: L("Power saving at")) {
                     Picker("", selection: m.globalValue(\.lowPower, key: "lowpower", { Change.lowPower($0) })) {
                         ForEach(menuList([5, 10, 15, 20, 25, 30], Int(g.lowPower)), id: \.self) { Text("\($0) %").tag(UInt8($0)) }
                     }.labelsHidden().pickerStyle(.menu).fixedSize()

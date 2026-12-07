@@ -39,39 +39,38 @@ struct MacrosSheet: View {
         }
         .frame(width: 640, height: 560)
         .background(WindowBackground())
-        .confirmationDialog(L("Удалить макрос?", "Delete this macro?"), isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
+        .confirmationDialog(L("Delete this macro?"), isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
                             presenting: toDelete) { macro in
-            Button(L("Удалить", "Delete"), role: .destructive) {
+            Button(L("Delete"), role: .destructive) {
                 m.deleteMacro(id: macro.id) { r in if case .failure(let e) = r { deleteError = e.text } }
             }
-            Button(L("Отмена", "Cancel"), role: .cancel) {}
+            Button(L("Cancel"), role: .cancel) {}
         } message: { macro in
-            Text(L("Макрос \"\(macro.name)\" будет удалён с мыши, а кнопки с ним вернутся к обычному действию во всех профилях.",
-                   "Macro \"\(macro.name)\" will be removed from the mouse, and buttons using it go back to their normal action on all profiles."))
+            Text(L("Macro \"%@\" will be removed from the mouse, and buttons using it go back to their normal action on all profiles.", macro.name))
         }
     }
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(L("Макросы", "Macros")).font(.title2.weight(.semibold))
+                Text(L("Macros")).font(.title2.weight(.semibold))
                 if m.macrosLoading || m.macroBusy { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(L("Новый макрос", "New macro")) { mode = .new }
+                Button(L("New macro")) { mode = .new }
                     .modifier(GlassButton(prominent: true))
                     .disabled(m.macroBusy || !m.macrosLoaded || !m.macrosWritable)
-                Button(L("Готово", "Done")) { close() }.modifier(GlassButton())
+                Button(L("Done")) { close() }.modifier(GlassButton())
                     .disabled(m.macroBusy)   // a delete still running reports its error in this sheet
             }
             if !m.macrosWritable {
-                Text(L("Макросы непроверенных мышей пока только для просмотра", "Macros on untested mice are view-only for now"))
+                Text(L("Macros on untested mice are view-only for now"))
                     .font(.callout).foregroundColor(.secondary)
             }
             if let e = deleteError ?? m.macroError {
                 HStack(spacing: 10) {
                     Text(e).font(.callout).foregroundColor(.red).fixedSize(horizontal: false, vertical: true)
                     if m.macroError != nil && !m.macrosLoaded {   // the list could not be read: the rows below are stale
-                        Button(L("Повторить", "Retry")) { deleteError = nil; m.loadMacros() }.modifier(GlassButton())
+                        Button(L("Retry")) { deleteError = nil; m.loadMacros() }.modifier(GlassButton())
                             .disabled(m.macrosLoading || m.macroBusy)
                     }
                 }
@@ -81,7 +80,7 @@ struct MacrosSheet: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if m.macros.isEmpty {
-                        Text(m.macrosLoaded ? L("На мыши нет макросов", "No macros on the mouse") : L("Читаю мышь…", "Reading the mouse…"))
+                        Text(m.macrosLoaded ? L("No macros on the mouse") : L("Reading the mouse…"))
                             .foregroundColor(.secondary).frame(maxWidth: .infinity).padding(30)
                     }
                     ForEach(Array(m.macros.enumerated()), id: \.element.id) { i, macro in
@@ -94,14 +93,14 @@ struct MacrosSheet: View {
                             Spacer(minLength: 8)
                             // Two macros of one name (a copy a failed save left): the number tells them apart, as the messages name it.
                             let twin = m.macros.contains { $0.id != macro.id && $0.name == macro.name }
-                            Text((twin ? L("№\(macro.id) · ", "#\(macro.id) · ") : "") + L("\(macro.events.count) шагов", "\(macro.events.count) steps"))
+                            Text((twin ? L("#%@ · ", macro.id) : "") + L("%@ steps", macro.events.count))
                                 .font(.caption).foregroundColor(.secondary)
-                            Button(L("Изменить", "Edit")) { deleteError = nil; mode = .edit(macro) }.modifier(GlassButton())
+                            Button(L("Edit")) { deleteError = nil; mode = .edit(macro) }.modifier(GlassButton())
                                 .disabled(macro.unreadable || !m.macrosWritable)
                             Button { deleteError = nil; toDelete = macro } label: { Image(systemName: "trash") }
                                 .modifier(GlassButton())
                                 .disabled(!m.macrosWritable)
-                                .help(L("Удалить", "Delete"))
+                                .help(L("Delete"))
                         }
                         .padding(.vertical, 8).padding(.horizontal, 12)
                         .disabled(m.macroBusy || !m.macrosLoaded)   // a list whose re-read failed: the macro may have moved or gone
@@ -151,13 +150,13 @@ struct MacroEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(original == nil ? L("Новый макрос", "New macro") : L("Макрос", "Macro")).font(.title2.weight(.semibold))
+                Text(original == nil ? L("New macro") : L("Macro")).font(.title2.weight(.semibold))
                 Spacer()
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(L("Имя", "Name"))
-                    TextField(L("Например, прокрутка", "For example, scroll"), text: $name)
+                    Text(L("Name"))
+                    TextField(L("For example, scroll"), text: $name)
                         .textFieldStyle(.roundedBorder)
                         .disabled(saving)
                     Text("\(name.utf16.count) / \(macroMaxName)").font(.caption).monospacedDigit()
@@ -177,11 +176,11 @@ struct MacroEditor: View {
             .frame(minHeight: 200)
             .disabled(saving)
             HStack {
-                Text(L("\(steps.count) / \(macroMaxEvents) шагов", "\(steps.count) / \(macroMaxEvents) steps"))
+                Text(L("%1$@ / %2$@ steps", steps.count, macroMaxEvents))
                     .font(.callout).monospacedDigit().foregroundColor(steps.count > macroMaxEvents ? .red : .secondary)
                 Spacer()
                 Stepper(value: $repeatN, in: 2...100) { Text("×\(repeatN)").monospacedDigit() }.fixedSize()
-                Button(L("Повторить выделенное", "Repeat selection")) { repeatSelection() }
+                Button(L("Repeat selection")) { repeatSelection() }
                     .modifier(GlassButton())
                     .disabled(selection.isEmpty || saving)
             }
@@ -189,13 +188,13 @@ struct MacroEditor: View {
             if saving { ProgressView(value: progress) }
             HStack {
                 if recording != nil {
-                    Text(L("Нажми клавишу или сочетание (Esc отменяет)…", "Press a key or shortcut (Esc cancels)…")).foregroundColor(.secondary)
+                    Text(L("Press a key or shortcut (Esc cancels)…")).foregroundColor(.secondary)
                 } else if let p = problem, nameProblem == nil {
                     Text(p).font(.callout).foregroundColor(.secondary)
                 }
                 Spacer()
-                Button(L("Отмена", "Cancel")) { stopRecording(); close() }.modifier(GlassButton()).disabled(saving)
-                Button(L("Сохранить на мышь", "Save to mouse")) { save() }
+                Button(L("Cancel")) { stopRecording(); close() }.modifier(GlassButton()).disabled(saving)
+                Button(L("Save to mouse")) { save() }
                     .modifier(GlassButton(prominent: true))
                     .disabled(problem != nil || saving)
             }
@@ -212,13 +211,13 @@ struct MacroEditor: View {
             case .delay(let ms):
                 let id = step.id
                 Image(systemName: "clock").foregroundColor(.secondary).frame(width: 18)
-                Text(L("Пауза", "Delay"))
+                Text(L("Delay"))
                 Spacer()
                 TextField("", value: Binding(get: { ms }, set: { v in
                     if let i = steps.firstIndex(where: { $0.id == id }) { steps[i].event = .delay(ms: min(max(v, 0), macroMaxDelay)) }
                 }), format: .number.grouping(.never))
                     .multilineTextAlignment(.trailing).frame(width: 70).textFieldStyle(.roundedBorder)
-                Text(L("мс", "ms")).foregroundColor(.secondary)
+                Text(L("ms")).foregroundColor(.secondary)
             case .unknown:
                 Image(systemName: "waveform.path").foregroundColor(.secondary).frame(width: 18)
                 Text(macroEventText(step.event)).foregroundColor(.secondary)
@@ -244,39 +243,39 @@ struct MacroEditor: View {
     private var toolbar: some View {
         HStack(spacing: 8) {
             Menu {
-                Button(L("Клавиша (нажать и отпустить)…", "Key press…")) { startRecording(.press) }
-                Button(L("Клавиша вниз…", "Key down…")) { startRecording(.down) }
-                Button(L("Клавиша вверх…", "Key up…")) { startRecording(.up) }
+                Button(L("Key press…")) { startRecording(.press) }
+                Button(L("Key down…")) { startRecording(.down) }
+                Button(L("Key up…")) { startRecording(.up) }
                 Divider()
-                Menu(L("Клик мыши", "Mouse click")) {
+                Menu(L("Mouse click")) {
                     ForEach(mouseButtonNames, id: \.mask) { b in
-                        Button(L(b.ru, b.en)) { insert([.mouse(down: true, button: b.mask), .mouse(down: false, button: b.mask)]) }
+                        Button(L(b.en)) { insert([.mouse(down: true, button: b.mask), .mouse(down: false, button: b.mask)]) }
                     }
                 }
-                Menu(L("Кнопка мыши вниз", "Mouse button down")) {
-                    ForEach(mouseButtonNames, id: \.mask) { b in Button(L(b.ru, b.en)) { insert([.mouse(down: true, button: b.mask)]) } }
+                Menu(L("Mouse button down")) {
+                    ForEach(mouseButtonNames, id: \.mask) { b in Button(L(b.en)) { insert([.mouse(down: true, button: b.mask)]) } }
                 }
-                Menu(L("Кнопка мыши вверх", "Mouse button up")) {
-                    ForEach(mouseButtonNames, id: \.mask) { b in Button(L(b.ru, b.en)) { insert([.mouse(down: false, button: b.mask)]) } }
+                Menu(L("Mouse button up")) {
+                    ForEach(mouseButtonNames, id: \.mask) { b in Button(L(b.en)) { insert([.mouse(down: false, button: b.mask)]) } }
                 }
                 Divider()
-                Button(L("Прокрутка вверх", "Scroll up")) { insert([.wheel(up: true)]) }
-                Button(L("Прокрутка вниз", "Scroll down")) { insert([.wheel(up: false)]) }
+                Button(L("Scroll up")) { insert([.wheel(up: true)]) }
+                Button(L("Scroll down")) { insert([.wheel(up: false)]) }
                 Divider()
-                Button(L("Пауза", "Delay")) { insert([.delay(ms: 50)]) }
+                Button(L("Delay")) { insert([.delay(ms: 50)]) }
             } label: {
-                Label(L("Добавить шаг", "Add step"), systemImage: "plus")
+                Label(L("Add step"), systemImage: "plus")
             }
             .menuStyle(.borderlessButton).fixedSize()
             .disabled(saving)
-            Button(L("↑ Прокрутка", "↑ Scroll")) { insert([.wheel(up: true)]) }
-            Button(L("↓ Прокрутка", "↓ Scroll")) { insert([.wheel(up: false)]) }
-            Button(L("Пауза", "Delay")) { insert([.delay(ms: 50)]) }
+            Button(L("↑ Scroll")) { insert([.wheel(up: true)]) }
+            Button(L("↓ Scroll")) { insert([.wheel(up: false)]) }
+            Button(L("Delay")) { insert([.delay(ms: 50)]) }
             Spacer()
-            Button { move(-1) } label: { Image(systemName: "arrow.up") }.help(L("Выше", "Move up"))
-            Button { move(1) } label: { Image(systemName: "arrow.down") }.help(L("Ниже", "Move down"))
-            Button { duplicate() } label: { Image(systemName: "plus.square.on.square") }.help(L("Дублировать", "Duplicate"))
-            Button { deleteSelected() } label: { Image(systemName: "trash") }.help(L("Удалить шаги", "Delete steps"))
+            Button { move(-1) } label: { Image(systemName: "arrow.up") }.help(L("Move up"))
+            Button { move(1) } label: { Image(systemName: "arrow.down") }.help(L("Move down"))
+            Button { duplicate() } label: { Image(systemName: "plus.square.on.square") }.help(L("Duplicate"))
+            Button { deleteSelected() } label: { Image(systemName: "trash") }.help(L("Delete steps"))
         }
         .buttonStyle(.borderless)
         .disabled(saving)
@@ -291,7 +290,7 @@ struct MacroEditor: View {
 
     private func insert(_ events: [MacroEvent]) {
         guard steps.count + events.count <= macroMaxEvents else {
-            saveError = L("Не больше \(macroMaxEvents) шагов", "At most \(macroMaxEvents) steps"); return
+            saveError = L("At most %@ steps", macroMaxEvents); return
         }
         saveError = nil
         let new = events.map { MacroStep(event: $0) }
@@ -318,7 +317,7 @@ struct MacroEditor: View {
         let sel = steps.indices.filter { selection.contains(steps[$0].id) }
         guard !sel.isEmpty else { return }
         guard steps.count + sel.count <= macroMaxEvents else {
-            saveError = L("Не больше \(macroMaxEvents) шагов", "At most \(macroMaxEvents) steps"); return
+            saveError = L("At most %@ steps", macroMaxEvents); return
         }
         saveError = nil
         let copies = sel.map { MacroStep(event: steps[$0].event) }
@@ -336,7 +335,7 @@ struct MacroEditor: View {
         guard !sel.isEmpty else { return }
         let extra = sel.count * (repeatN - 1)
         guard steps.count + extra <= macroMaxEvents else {
-            saveError = L("Не больше \(macroMaxEvents) шагов", "At most \(macroMaxEvents) steps"); return
+            saveError = L("At most %@ steps", macroMaxEvents); return
         }
         saveError = nil
         let block = sel.map { steps[$0].event }
@@ -359,7 +358,7 @@ struct MacroEditor: View {
             guard let mode else { return e }
             if e.keyCode == 53 { return nil }   // Esc cancels
             guard let usage = hidFromKeyCode[e.keyCode] else {
-                saveError = L("Эту клавишу нельзя записать", "This key cannot be recorded"); return nil
+                saveError = L("This key cannot be recorded"); return nil
             }
             let mods = hidModifiers(e.modifierFlags)
             let bits: [UInt8] = [0x01, 0x02, 0x04, 0x08].filter { mods & $0 != 0 }
@@ -461,7 +460,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func retitle() { window?.title = L("Настройки", "Settings") }
+    func retitle() { window?.title = L("Settings") }
 
     func windowWillClose(_ notification: Notification) {
         model.stopPolling()

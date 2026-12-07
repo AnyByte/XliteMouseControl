@@ -34,7 +34,7 @@ func modelSelfTest() -> Bool {
     let x2a = identify(linkPID: 0x5403, reportedPID: 0x3404)
     check(!x2a.wired && x2a.dongle == .k8LED && x2a.model?.pid == 0x3404 && !x2a.trusted && x2a.pollingRates.count == 7, "X2A V3 behind 5403")
     let unk = identify(linkPID: 0x5402, reportedPID: 0)
-    check(unk.model == nil && unk.name == L("Pulsar (неизвестная модель)", "Pulsar (unknown model)") && !unk.canWrite(allowUntested: true), "unpaired dongle: unknown, never writable")
+    check(unk.model == nil && unk.name == L("Pulsar (unknown model)") && !unk.canWrite(allowUntested: true), "unpaired dongle: unknown, never writable")
     check(identify(linkPID: 0x5402, reportedPID: 0x3414).model == nil, "a v1.32 mouse PID is unknown")
     check(identify(linkPID: 0x5402, reportedPID: 0x3401).canWrite(allowUntested: false) && !x2a.canWrite(allowUntested: false) && x2a.canWrite(allowUntested: true), "trust")
     let xl1 = identify(linkPID: 0x5402, reportedPID: 0x3401), xl8 = identify(linkPID: 0x5403, reportedPID: 0x3401)
@@ -322,6 +322,7 @@ func cli() -> Never {
     let args = CommandLine.arguments
     if args.contains("--macro-selftest") { exit(macroSelfTest() ? 0 : 1) }
     if args.contains("--model-selftest") { exit(modelSelfTest() ? 0 : 1) }
+    if args.contains("--l10n-selftest") { exit(l10nSelfTest() ? 0 : 1) }
     if args.contains("--macros") {
         switch retrying(3, { withDongle { d, _ in listMacros(d) } }) {
         case .success(let list):
@@ -427,3 +428,37 @@ func cli() -> Never {
     print("usage: XliteMouseControl [--once | --settings | --profiles | --macros | --macro-selftest | --macro-test-write | --macro-bind-test | --set key=value [--profile N] | --restore [--profile N] | --settings-window]"); exit(2)
 }
 
+
+/// `--l10n-selftest`: the language machinery, no hardware. Reads the tables from the app bundle, so run it from the
+/// built .app.
+func l10nSelfTest() -> Bool {
+    var failed = 0
+    func check(_ ok: Bool, _ what: String) {
+        if !ok { failed += 1 }
+        print((ok ? "ok   " : "FAIL ") + what)
+    }
+    let ru = loadStrings(.ru)
+    check(!ru.isEmpty, "the ru table loads from the bundle (\(ru.count) keys)")
+    check(ru["Language"] == "Язык" && ru["Language"]?.unicodeScalars.contains { $0.value > 0x400 } == true, "a non-ASCII ru value round-trips")
+    check(loadStrings(.en).isEmpty, "English has no table content (the key is the text)")
+    check(localized("%1$@ / %2$@ steps", context: nil, ["3", "5"], language: .en) == "3 / 5 steps", "two positional arguments in en")
+    check(localized("%1$@ / %2$@ steps", context: nil, ["3", "5"], language: .ru) == "3 / 5 шагов", "two positional arguments in ru")
+    check(localized("%1$@ to %2$@, step %3$@", context: nil, [100, 8000, 2], language: .ru) == "От 100 до 8000, шаг 2", "three arguments (Int) in ru")
+    check(localized("%@ steps", context: nil, [7], language: .en) == "7 steps", "an Int argument")
+    check(localized("Battery %@%%", context: nil, ["90"], language: .en) == "Battery 90%", "%% is a literal percent sign in a formatted text")
+    check(localized("90 %", context: nil, [], language: .en) == "90 %", "a text without arguments is never formatted")
+    check(localized("Edit", context: "menu", [], language: .en) == "Edit", "context: English returns the text before ##")
+    check(localized("Edit", context: "menu", [], language: .ru) == "Правка" && localized("Edit", context: nil, [], language: .ru) == "Изменить",
+          "context: the same English text, two ru texts")
+    check(localized("No such key in any table", context: nil, [], language: .ru) == "No such key in any table", "a missing key falls back to English")
+    check(systemLang(["ru-RU"]) == .ru, "system [ru-RU] -> ru")
+    check(systemLang(["zh-Hant-TW"]) == .en, "system [zh-Hant-TW] -> en (Apple's matching treats Traditional and Simplified as different)")
+    check(systemLang(["zh-Hans-CN"]) == .zhHans, "system [zh-Hans-CN] -> zh-Hans")
+    check(systemLang(["pt-BR"]) == .en, "system [pt-BR] -> en")
+    check(systemLang(["de-AT", "en"]) == .de && systemLang(["fr-CA"]) == .fr && systemLang(["es-419"]) == .es && systemLang([]) == .en, "system de-AT/fr-CA/es-419/none")
+    check(resolveLang(setting: "ja", preferences: ["ru-RU"]) == .ja && resolveLang(setting: "bogus", preferences: ["ru-RU"]) == .ru
+          && resolveLang(setting: nil, preferences: ["ko-KR"]) == .ko, "the default overrides the system; unknown values mean system")
+    check(Lang.allCases.filter(usesDecimalComma) == [.fr, .es, .de, .ru], "decimal comma: ru fr es de only")
+    print(failed == 0 ? "PASS" : "FAILED: \(failed)")
+    return failed == 0
+}

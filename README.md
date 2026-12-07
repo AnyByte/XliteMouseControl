@@ -14,7 +14,7 @@
   <a href="https://github.com/AnyByte/XliteMouseControl/releases"><img src="https://img.shields.io/github/downloads/AnyByte/XliteMouseControl/total?color=34c759" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/macOS-12%2B-000000?logo=apple&logoColor=white" alt="macOS 12+">
   <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-555555" alt="Universal binary">
-  <img src="https://img.shields.io/badge/Swift-single%20file-F05138?logo=swift&logoColor=white" alt="Swift">
+  <img src="https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white" alt="Swift">
 </p>
 
 ---

@@ -13,7 +13,7 @@ APP=build.noindex/XliteMouseControl.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build.noindex/obj
 for arch in arm64 x86_64; do
-    swiftc -O -target "$arch-apple-macos$MIN_MACOS" -o "build.noindex/obj/XliteMouseControl-$arch" main.swift
+    swiftc -O -whole-module-optimization -target "$arch-apple-macos$MIN_MACOS" -o "build.noindex/obj/XliteMouseControl-$arch" Sources/*.swift Sources/UI/*.swift
 done
 lipo -create -output "$APP/Contents/MacOS/XliteMouseControl" build.noindex/obj/XliteMouseControl-arm64 build.noindex/obj/XliteMouseControl-x86_64
 ICON=$(cat icon/compiled/name)

@@ -1,0 +1,21 @@
+name: ci
+
+# Every push to main and every pull request: build the app (the build checks the translation tables) and run the
+# self-tests that need no mouse.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26  # Liquid Glass (glassEffect, GlassEffectContainer) needs the macOS 26 SDK
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: ./build.sh
+      - name: Self-tests
+        run: scripts/test.sh

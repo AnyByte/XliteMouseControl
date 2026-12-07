@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Build
         run: VERSION="${GITHUB_REF_NAME#v}" ./build.sh
+      - name: Self-tests
+        run: scripts/test.sh
       - name: Package
         run: ditto -c -k --keepParent build.noindex/XliteMouseControl.app "XliteMouseControl-${GITHUB_REF_NAME}.zip"
       - name: Release

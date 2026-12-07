@@ -125,6 +125,18 @@ unused or has other `%@` placeholders than its English text.
 The icon is an Icon Composer file (`icon/AppIcon.icon`); `icon/compile.sh` compiles it
 with Xcode 26+ and the output is committed, so builds do not need a new Xcode.
 
+## 🧪 Tests
+
+```sh
+scripts/test.sh                      # self-tests without a mouse: macro codec, model table and write gate, restore, languages
+scripts/hardware-test.sh baseline    # Xlite v4 only: save the mouse's settings with a known-good build
+scripts/hardware-test.sh check       # read them back, run the write tests on profile 5, compare at the end
+```
+
+GitHub Actions builds the app and runs `scripts/test.sh` on every push to `main` and every pull request. The
+hardware test needs a real Pulsar Xlite v4: it writes a test macro and the lift-off distance of profile 5 and puts
+both back, so keep nothing you care about on profile 5.
+
 ## 🌐 Translations
 
 English and Russian are written by hand. The other six (简体中文, 日本語, 한국어, Français, Español, Deutsch) are machine

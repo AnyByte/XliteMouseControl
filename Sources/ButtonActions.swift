@@ -51,7 +51,7 @@ func macroTag(_ type: UInt8, _ id: Int, count: Int = 0) -> String { "macro:\(typ
 /// Mode wording of a macro binding: "repeat while held", "toggle repeat", "run 3 times".
 func macroModeText(_ type: UInt8, count: Int = 0) -> String {
     switch type {
-    case 4: return L("run %@ times", count)
+    case 4: return Lp("run %@ time", "run %@ times", count: count)
     case 5: return L("repeat while held")
     default: return L("toggle repeat")
     }

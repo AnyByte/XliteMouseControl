@@ -168,7 +168,7 @@ func withDongle<T>(once: Bool = false, expect: Int? = nil, _ body: (Dongle, Stri
         if !mayFallThrough(after: failedOn, linkPID: identity.linkPID, mousePID: identity.mousePID) { continue }
         if let pm = pretendModel {
             if pretendApplies(to: d.link, pm) { d.link = applyPretend(d.link, pm) }
-            else { logLine("--pretend-model \(String(pm, radix: 16)) ignored: the connected mouse is \(d.link.name), not the Xlite v4") }
+            else { logLine("--pretend-model \(String(pm, radix: 16)) ignored: the connected mouse is \(d.link.englishName), not the Xlite v4") }
         }
         // A dongle that reports no mouse (unpaired, or a transient zero) is not another mouse: retryable.
         if expect != nil, !d.wired, identity.mousePID == 0 { return .failure(.noAnswer) }

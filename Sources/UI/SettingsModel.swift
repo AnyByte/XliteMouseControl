@@ -21,7 +21,11 @@ final class SettingsModel: ObservableObject {
     @Published var allowUntested = allowUntestedMice() { didSet { UserDefaults.standard.set(allowUntested, forKey: "allowUntestedMice") } }
     @Published var hasSnapshot = false                // a baseline of this mouse is on disk
     @Published var restoring = false                  // a restore is running: the controls and the restore button are off
-    @Published var notice: String?                    // result of a restore
+    @Published var notice: String? {                  // result of a restore, or the "different mouse" notice
+        didSet { if !settingMouseNotice { noticeIsMouseChange = false } }
+    }
+    private var noticeIsMouseChange = false           // `notice` is the "different mouse" text (kept as a flag: the text changes with the language)
+    private var settingMouseNotice = false
     @Published var overflow: CGFloat = 0              // how much taller than the window the content is (the window grows by it)
     @Published var pendingKey: Set<UInt8> = []        // "keyboard shortcut" picked, not recorded yet
     @Published var recording: UInt8?
@@ -64,7 +68,7 @@ final class SettingsModel: ObservableObject {
     /// "A different mouse is connected" goes with the next successful write and with the window opening, not with the
     /// reload that follows the refusal (several refused edits each reload).
     func clearMouseNotice() {
-        if notice == HIDError.mouseChanged.text { notice = nil }
+        if noticeIsMouseChange { notice = nil }
     }
     func refreshSnapshotFlag() {
         guard let l = link, l.model?.tested == false else { hasSnapshot = false; return }
@@ -252,9 +256,17 @@ final class SettingsModel: ObservableObject {
         pending = [:]
     }
 
+    /// The "different mouse" notice, remembered as a flag (see `clearMouseNotice`).
+    func showMouseChangedNotice() {
+        settingMouseNotice = true
+        notice = HIDError.mouseChanged.text
+        settingMouseNotice = false
+        noticeIsMouseChange = true
+    }
+
     /// A write of this window was refused because another mouse answers: say so, forget the old mouse's data, read the new one.
     private func mouseChangedRefusal() {
-        notice = HIDError.mouseChanged.text
+        showMouseChangedNotice()
         forgetMouse()
         reload()
     }

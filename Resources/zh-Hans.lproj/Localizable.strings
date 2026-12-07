@@ -2,9 +2,10 @@
 
 
 /* ButtonActions.swift */
+"run %@ time" = "运行 %@ 次";
 "run %@ times" = "运行 %@ 次";
 "repeat while held" = "按住时重复";
-"toggle repeat" = "切换重复";
+"toggle repeat" = "重复至再次按下";
 "Macro" = "宏";
 "Custom" = "自定义";
 "Space" = "空格";
@@ -50,13 +51,13 @@
 "Key " = "按键 ";
 " down##key" = " 按下";
 " up##key" = " 松开";
-"Modifier " = "辅助键 ";
+"Modifier " = "修饰键 ";
 " down##modifier" = " 按下";
 " up##modifier" = " 松开";
 "Delay " = "延迟 ";
 "ms" = "ms";
 "Recorded step" = "已录制的步骤";
-"click" = "点击";
+"click %@" = "%@键点击";
 "scroll" = "滚动";
 "Macro %@ (unreadable)" = "宏 %@（无法读取）";
 "left" = "左";
@@ -64,6 +65,24 @@
 "middle" = "中";
 "back" = "后退";
 "forward" = "前进";
+
+/* MouseState.swift */
+"polling" = "回报率";
+"lift-off" = "静默高度";
+"angle snap" = "Angle snapping";
+"ripple" = "Ripple control";
+"motion sync" = "Motion sync";
+"debounce" = "Debounce";
+"sleep" = "睡眠时间";
+"low power" = "低功耗模式阈值";
+"LED effect" = "LED 效果";
+"LED brightness" = "LED 亮度";
+"stage colours" = "档位颜色";
+"dongle LED" = "接收器指示灯";
+"active profile" = "当前配置";
+"DPI steps##restore" = "DPI 档位";
+"button %@" = "按键 %@";
+"profile %1$@: %2$@" = "配置 %1$@：%2$@";
 
 /* Snapshots.swift */
 "dongle LED: not checked on this connection" = "接收器指示灯：此连接下未检查";
@@ -83,18 +102,18 @@
 "No free macro number on the mouse (an edit briefly needs one more). Delete a macro you do not need, or reassign buttons that still point at a deleted one" = "鼠标上没有空闲的宏编号（编辑时需要多占用一个）。请删除不需要的宏，或重新分配仍指向已删除宏的按键";
 "This mouse is untested, its settings are view-only. You can allow changes in the Settings window" = "这款鼠标尚未测试，其设置为只读。可在「设置」窗口中允许更改";
 "This mouse or dongle does not support that" = "此鼠标或接收器不支持该功能";
-"A different mouse is connected, the change was not written. The settings were re-read" = "已连接另一只鼠标，更改未写入。设置已重新读取";
+"A different mouse is connected, the change was not written. The settings were re-read" = "当前连接的是另一只鼠标，更改未写入。已重新读取设置";
 "Could not save a backup of the settings; nothing was changed" = "无法保存设置备份；未做任何更改";
 "Saving failed, and an unfinished copy (#%@) may be left on the mouse: it is not bound to anything; if the list shows it, delete it. The other macros and the buttons are unchanged" = "保存失败，鼠标上可能残留一个未完成的副本（#%@）：它没有绑定到任何按键；如果列表中出现，请将其删除。其他宏和按键保持不变";
 
 /* UI/AboutWindow.swift */
-"Diagnostics copied" = "诊断信息已复制";
-"Diagnostics copied: paste it into the issue" = "诊断信息已复制：请粘贴到 issue 中";
+"Diagnostics copied" = "诊断信息已拷贝";
+"Diagnostics copied: paste it into the issue" = "诊断信息已拷贝：请粘贴到 issue 中";
 "dongle " = "接收器 ";
 "cable " = "线缆 ";
 "Connected: " = "已连接：";
 "Version " = "版本 ";
-"Copy diagnostics" = "复制诊断信息";
+"Copy diagnostics" = "拷贝诊断信息";
 "Report an issue" = "报告问题";
 "MIT License" = "MIT 许可证";
 "Not affiliated with Pulsar Gaming Gears." = "与 Pulsar Gaming Gears 没有任何关联。";
@@ -113,6 +132,7 @@
 "No macros on the mouse" = "鼠标上没有宏";
 "Reading the mouse…" = "正在读取鼠标…";
 "#%@ · " = "#%@ · ";
+"%@ step" = "%@ 个步骤";
 "%@ steps" = "%@ 个步骤";
 "Edit" = "编辑";
 "Name" = "名称";
@@ -161,7 +181,7 @@
 "Move the mouse and try again" = "请移动鼠标后重试";
 ", charging" = "，充电中";
 "Applying…" = "正在应用…";
-"View-only: untested mouse" = "仅查看：鼠标未测试";
+"View-only: untested mouse" = "只读：鼠标未测试";
 "Profile" = "配置";
 "stage" = "档位";
 "Custom…" = "自定义…";
@@ -188,7 +208,7 @@
 /* UI/SettingsViews.swift */
 "Details" = "详情";
 "Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"." = "Fusion 使用相同的指令，但更改仍可能出错。本应用会先保存当前设置，之后可通过「恢复已保存的设置」还原。";
-"Works for you? Send diagnostics from the About window." = "有效吗？请在「关于」窗口中发送诊断信息。";
+"Works for you? Send diagnostics from the About window." = "使用正常吗？请在「关于」窗口中发送诊断信息。";
 "%@ hasn't been tested with this app yet: settings are view-only." = "%@ 尚未用本应用测试过：设置为只读。";
 "I understand the risks, allow changes" = "我了解风险，允许更改";
 "Unknown mouse model, settings are view-only" = "未知的鼠标型号，设置为只读";

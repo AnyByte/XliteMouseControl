@@ -2,9 +2,10 @@
 
 
 /* ButtonActions.swift */
+"run %@ time" = "%@회 실행";
 "run %@ times" = "%@회 실행";
 "repeat while held" = "누르는 동안 반복";
-"toggle repeat" = "반복 전환";
+"toggle repeat" = "다시 누를 때까지 반복";
 "Macro" = "매크로";
 "Custom" = "사용자 지정";
 "Space" = "스페이스";
@@ -19,8 +20,8 @@
 "Cycle DPI" = "DPI 전환";
 "DPI up" = "DPI+";
 "DPI down" = "DPI−";
-"Profile+ (next, wraps around)" = "프로파일 +(다음, 순환)";
-"Profile− (previous, wraps around)" = "프로파일 −(이전, 순환)";
+"Profile+ (next, wraps around)" = "프로파일+ (다음, 순환)";
+"Profile− (previous, wraps around)" = "프로파일− (이전, 순환)";
 "Play / Pause" = "재생 / 일시 정지";
 "Next track" = "다음 곡";
 "Previous track" = "이전 곡";
@@ -30,7 +31,7 @@
 "Disabled" = "사용 안 함";
 
 /* CLI.swift */
-"Pulsar (unknown model)" = "Pulsar(알 수 없는 모델)";
+"Pulsar (unknown model)" = "Pulsar (알 수 없는 모델)";
 
 /* Diagnostics.swift */
 "s" = "초";
@@ -55,8 +56,8 @@
 " up##modifier" = " 뗌";
 "Delay " = "지연 ";
 "ms" = "ms";
-"Recorded step" = "녹화된 단계";
-"click" = "클릭";
+"Recorded step" = "기록된 단계";
+"click %@" = "%@ 클릭";
 "scroll" = "스크롤";
 "Macro %@ (unreadable)" = "매크로 %@ (읽을 수 없음)";
 "left" = "왼쪽";
@@ -64,6 +65,24 @@
 "middle" = "가운데";
 "back" = "뒤로";
 "forward" = "앞으로";
+
+/* MouseState.swift */
+"polling" = "폴링 레이트";
+"lift-off" = "리프트오프 거리";
+"angle snap" = "Angle snapping";
+"ripple" = "Ripple control";
+"motion sync" = "Motion sync";
+"debounce" = "Debounce";
+"sleep" = "절전 모드";
+"low power" = "저전력 모드";
+"LED effect" = "LED 효과";
+"LED brightness" = "LED 밝기";
+"stage colours" = "스테이지 색상";
+"dongle LED" = "동글 LED";
+"active profile" = "활성 프로파일";
+"DPI steps##restore" = "DPI 스테이지";
+"button %@" = "버튼 %@";
+"profile %1$@: %2$@" = "프로파일 %1$@: %2$@";
 
 /* Snapshots.swift */
 "dongle LED: not checked on this connection" = "동글 LED: 이 연결에서는 확인하지 않았습니다";
@@ -82,7 +101,7 @@
 "Could not move the buttons to the new version or back: both versions of the macro are on the mouse, and both work. Check the buttons" = "버튼을 새 버전으로도, 원래대로도 옮기지 못했습니다. 마우스에 두 버전의 매크로가 모두 남아 있으며 둘 다 작동합니다. 버튼을 확인하세요";
 "No free macro number on the mouse (an edit briefly needs one more). Delete a macro you do not need, or reassign buttons that still point at a deleted one" = "마우스에 빈 매크로 번호가 없습니다(편집 중에는 잠시 하나가 더 필요합니다). 필요 없는 매크로를 삭제하거나, 삭제된 매크로를 가리키는 버튼을 다시 지정하세요";
 "This mouse is untested, its settings are view-only. You can allow changes in the Settings window" = "이 마우스는 검증되지 않아 설정을 볼 수만 있습니다. 설정 윈도우에서 변경을 허용할 수 있습니다";
-"This mouse or dongle does not support that" = "이 마우스 또는 동글은 지원하지 않습니다";
+"This mouse or dongle does not support that" = "이 마우스 또는 동글은 이 기능을 지원하지 않습니다";
 "A different mouse is connected, the change was not written. The settings were re-read" = "다른 마우스가 연결되어 변경 사항이 기록되지 않았습니다. 설정을 다시 읽었습니다";
 "Could not save a backup of the settings; nothing was changed" = "설정 백업을 저장하지 못했습니다. 아무것도 변경되지 않았습니다";
 "Saving failed, and an unfinished copy (#%@) may be left on the mouse: it is not bound to anything; if the list shows it, delete it. The other macros and the buttons are unchanged" = "저장에 실패했으며 마우스에 미완성 사본(#%@)이 남아 있을 수 있습니다. 어떤 버튼에도 연결되어 있지 않으니 목록에 보이면 삭제하세요. 다른 매크로와 버튼은 변경되지 않았습니다";
@@ -98,26 +117,27 @@
 "Report an issue" = "문제 신고";
 "MIT License" = "MIT 라이선스";
 "Not affiliated with Pulsar Gaming Gears." = "Pulsar Gaming Gears와 관련이 없습니다.";
-"About" = "정보";
+"About" = "앱 정보";
 
 /* UI/MacrosSheet.swift */
 "Delete this macro?" = "이 매크로를 삭제하시겠습니까?";
 "Delete" = "삭제";
 "Cancel" = "취소";
-"Macro \"%@\" will be removed from the mouse, and buttons using it go back to their normal action on all profiles." = "매크로 \"%@\"이(가) 마우스에서 삭제되며, 이 매크로를 사용하는 버튼은 모든 프로파일에서 기본 동작으로 돌아갑니다.";
+"Macro \"%@\" will be removed from the mouse, and buttons using it go back to their normal action on all profiles." = "\"%@\" 매크로가 마우스에서 삭제되며, 이 매크로를 사용하는 버튼은 모든 프로파일에서 기본 동작으로 돌아갑니다.";
 "Macros" = "매크로";
 "New macro" = "새 매크로";
 "Done" = "완료";
 "Macros on untested mice are view-only for now" = "검증되지 않은 마우스의 매크로는 현재 보기 전용입니다";
 "Retry" = "다시 시도";
 "No macros on the mouse" = "마우스에 매크로가 없습니다";
-"Reading the mouse…" = "마우스를 읽는 중…";
+"Reading the mouse…" = "마우스에서 읽어오는 중…";
 "#%@ · " = "#%@ · ";
-"%@ steps" = "%@단계";
+"%@ step" = "단계 %@개";
+"%@ steps" = "단계 %@개";
 "Edit" = "편집";
 "Name" = "이름";
 "For example, scroll" = "예: 스크롤";
-"%1$@ / %2$@ steps" = "%1$@ / %2$@단계";
+"%1$@ / %2$@ steps" = "단계 %1$@ / %2$@";
 "Repeat selection" = "선택 항목 반복";
 "Press a key or shortcut (Esc cancels)…" = "키 또는 단축키를 누르세요(Esc로 취소)…";
 "Save to mouse" = "마우스에 저장";
@@ -135,25 +155,25 @@
 "Move down" = "아래로 이동";
 "Duplicate" = "복제";
 "Delete steps" = "단계 삭제";
-"At most %@ steps" = "최대 %@단계";
+"At most %@ steps" = "단계는 최대 %@개입니다";
 "This key cannot be recorded" = "이 키는 기록할 수 없습니다";
 "Settings" = "설정";
 
 /* UI/MenuBarApp.swift */
 "Mouse" = "마우스";
-"About XliteMouseControl" = "XliteMouseControl 정보";
+"About XliteMouseControl" = "XliteMouseControl에 관하여";
 "Quit" = "종료";
 "Edit##menu" = "편집";
 "Cut" = "오려두기";
-"Copy" = "복사";
+"Copy" = "복사하기";
 "Paste" = "붙여넣기";
-"Select All" = "모두 선택";
+"Select All" = "전체 선택";
 "Window" = "윈도우";
 "Close" = "닫기";
 "USB cable" = "USB 케이블";
 "Signal" = "신호";
 "Updated just now" = "방금 업데이트됨";
-"Updated" = "업데이트";
+"Updated" = "마지막 업데이트:";
 "Connection: USB cable" = "연결: USB 케이블";
 "Signal: no data" = "신호: 데이터 없음";
 "Signal##menu" = "신호";
@@ -165,7 +185,7 @@
 "Profile" = "프로파일";
 "stage" = "스테이지";
 "Custom…" = "사용자 지정…";
-"Off##menu" = "끄기";
+"Off##menu" = "꺼짐";
 "Steady" = "켜짐";
 "Breathing" = "숨쉬기";
 "LED" = "LED";
@@ -188,12 +208,12 @@
 /* UI/SettingsViews.swift */
 "Details" = "세부 정보";
 "Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"." = "Fusion도 같은 명령을 사용하지만, 변경이 잘못될 수 있습니다. 앱이 먼저 현재 설정을 저장하므로 \"저장된 설정 복원\"으로 되돌릴 수 있습니다.";
-"Works for you? Send diagnostics from the About window." = "잘 작동하나요? 정보 윈도우에서 진단 정보를 보내 주세요.";
-"%@ hasn't been tested with this app yet: settings are view-only." = "%@은(는) 이 앱으로 아직 테스트되지 않아 설정은 보기 전용입니다.";
+"Works for you? Send diagnostics from the About window." = "잘 작동하나요? 앱 정보 윈도우에서 진단 정보를 보내 주세요.";
+"%@ hasn't been tested with this app yet: settings are view-only." = "%@: 이 앱에서 아직 테스트되지 않아 설정은 보기 전용입니다.";
 "I understand the risks, allow changes" = "위험을 이해했으며 변경을 허용합니다";
 "Unknown mouse model, settings are view-only" = "알 수 없는 마우스 모델입니다. 설정은 보기 전용입니다";
 "charging" = "충전 중";
-"Untested mouse: send diagnostics from About" = "검증되지 않은 마우스: 정보에서 진단 정보 보내기";
+"Untested mouse: send diagnostics from About" = "검증되지 않은 마우스: 앱 정보에서 진단 정보 보내기";
 "Make active" = "활성화";
 "Restore saved settings" = "저장된 설정 복원";
 "Still differs: " = "복원되지 않은 항목: ";
@@ -208,7 +228,7 @@
 "run N times…" = "N회 실행…";
 "Press a shortcut…" = "단축키를 누르세요…";
 "Not set" = "설정 안 됨";
-"Record…" = "녹화…";
+"Record…" = "기록…";
 "Times per press" = "한 번 누를 때 횟수";
 "Assign" = "지정";
 "DPI steps" = "DPI 스테이지";
@@ -217,7 +237,7 @@
 "Remove step" = "스테이지 삭제";
 "Add step##dpi" = "스테이지 추가";
 "Lift-off distance" = "리프트오프 거리";
-"Off" = "끄기";
+"Off" = "꺼짐";
 "Colour shows charge" = "색상으로 충전량 표시";
 "For the active profile" = "활성 프로파일에 적용";
 "All profiles" = "모든 프로파일";

@@ -5,7 +5,7 @@ import IOKit.hid
 
 /// The `--settings` text: the active profile's values and the global registers (no sleep/low power without a battery).
 func settingsLines(_ s: Settings, _ link: Link) -> [String] {
-    var out = ["profile \(s.profile), DPI \(s.activeDPI) (stage \(s.activeStage)/\(s.stageCount)), polling \(fmtPolling(s.polling)), LOD \(fmtLOD(s.lodTenths))"]
+    var out = ["profile \(s.profile), DPI \(s.activeDPI) (stage \(s.activeStage)/\(s.stageCount)), polling \(fmtPolling(s.polling, language: .en)), LOD \(fmtLOD(s.lodTenths, language: .en))"]
     out.append("motion sync \(s.motionSync), angle snap \(s.angleSnap), ripple \(s.ripple), debounce \(s.debounce) ms"
                + (link.hasBattery ? ", sleep \(s.sleepSeconds) s, low power \(s.lowPower)%" : ""))
     out.append("led effect \(s.ledEffect), brightness \(s.ledBrightness), speed \(s.ledSpeed), stage colour \(s.stageColor)")
@@ -40,7 +40,7 @@ func profileLines(_ d: Dongle, raw: Bool = false) -> Result<[String], HIDError> 
             }
         }
         lines.append("profile \(n)\(n == active ? " (active)" : ""): buttons \(btn)")
-        lines.append("   DPI steps [\(steps)] active step \(s.activeStage), LOD \(fmtLOD(s.lodTenths)), LED effect \(s.ledEffect) brightness \(s.ledBrightness) speed \(s.ledSpeed), stage colours \(colours.joined(separator: " "))")
+        lines.append("   DPI steps [\(steps)] active step \(s.activeStage), LOD \(fmtLOD(s.lodTenths, language: .en)), LED effect \(s.ledEffect) brightness \(s.ledBrightness) speed \(s.ledSpeed), stage colours \(colours.joined(separator: " "))")
         if raw { lines.append(String(format: "   lift-off raw %02x %02x", s.lodRaw.first ?? 0, s.lodRaw.last ?? 0)) }
     }
     return .success(lines)
@@ -51,12 +51,16 @@ func logTail(_ text: String, _ n: Int) -> [String] {
     Array(text.split(separator: "\n").map(String.init).filter { !$0.isEmpty }.suffix(n))
 }
 
+/// The report's language line: the UI language in use and the setting behind it ("language: ko (setting: system)"). The
+/// rest of the report and the log are English whatever it says.
+func languageLine() -> String { "language: \(lang.rawValue) (setting: \(languageSetting()))" }
+
 /// What a user pastes into an issue: app and macOS versions, the mouse's answers (or why there are none), the log tail.
 func diagnosticsText(header: [String], mouse: Result<[String], HIDError>, log: [String]) -> String {
     var out = header
     switch mouse {
     case .success(let lines): out += lines
-    case .failure(let e): out.append("mouse: no answer (\(e.text))")
+    case .failure(let e): out.append("mouse: no answer (\(e.englishText))")
     }
     out.append("log (last \(log.count) lines):")
     out += log
@@ -68,18 +72,19 @@ func logFileURL() -> URL { FileManager.default.homeDirectoryForCurrentUser.appen
 /// Diagnostics of the connected mouse. Runs on the HID queue. Reads only; never the serial (01/8F).
 func collectDiagnostics() -> String {
     let header = ["XliteMouseControl \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")",
-                  "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"]
+                  "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+                  languageLine()]
     let mouse = retrying(3) { withDongle(once: true) { d, _ -> Result<[String], HIDError> in
         let l = d.link
         var lines: [String] = []
         let kind = l.dongle.map { $0 == .k1 ? "1K" : $0 == .k8LED ? "8K" : "8K, no LED" }
         lines.append("connection: " + (kind.map { "dongle 3710:\(String(format: "%04x", l.linkPID)) (\($0))" } ?? "cable 3710:\(String(format: "%04x", l.linkPID))"))
-        lines.append("mouse: \(String(format: "%04x", l.mousePID)) \(l.name), \(l.trusted ? "tested" : "untested"), untested-mice opt-in \(allowUntestedMice() ? "on" : "off")")
+        lines.append("mouse: \(String(format: "%04x", l.mousePID)) \(l.englishName), \(l.trusted ? "tested" : "untested"), untested-mice opt-in \(allowUntestedMice() ? "on" : "off")")
         if case .success(let f) = d.read(0x01, 0x07, 0x04), f.count >= 10 {
             lines.append("firmware 01/87: " + f[6..<10].map { String(format: "%02x", $0) }.joined(separator: " "))
         }
-        switch readSettings(d) { case .success(let s): lines += settingsLines(s, l); case .failure(let e): lines.append("settings: \(e.text)") }
-        switch profileLines(d, raw: true) { case .success(let p): lines += p; case .failure(let e): lines.append("profiles: \(e.text)") }
+        switch readSettings(d) { case .success(let s): lines += settingsLines(s, l); case .failure(let e): lines.append("settings: \(e.englishText)") }
+        switch profileLines(d, raw: true) { case .success(let p): lines += p; case .failure(let e): lines.append("profiles: \(e.englishText)") }
         return .success(lines)
     } }
     let log = (try? String(contentsOf: logFileURL(), encoding: .utf8)).map { logTail($0, 50) } ?? []
@@ -99,16 +104,21 @@ func copyToPasteboard(_ text: String) {
 
 // MARK: - Formatting
 
-func fmtSleep(_ s: Int) -> String {
+/// The value formatters take a `language`: nil is the UI language, `.en` what the diagnostics and the CLI print.
+func fmtSleep(_ s: Int, language: Lang? = nil) -> String {
+    func L(_ key: String) -> String { localized(key, context: nil, [], language: language) }   // shadows the global L
     let sec = L("s"), min = L("min")
     return s < 60 ? "\(s) \(sec)" : (s % 60 == 0 ? "\(s / 60) \(min)" : "\(s / 60) \(min) \(s % 60) \(sec)")
 }
-func fmtLOD(_ t: UInt8) -> String {
+func fmtLOD(_ t: UInt8, language: Lang? = nil) -> String {
+    func L(_ key: String) -> String { localized(key, context: nil, [], language: language) }
     if t == 0 { return "?" }
     let mm = L("mm")
     if t % 10 == 0 { return "\(t / 10) \(mm)" }
     let v = String(format: "%.1f", Double(t) / 10)
-    return (usesDecimalComma(lang) ? v.replacingOccurrences(of: ".", with: ",") : v) + " " + mm
+    return (usesDecimalComma(language ?? lang) ? v.replacingOccurrences(of: ".", with: ",") : v) + " " + mm
 }
-func fmtPolling(_ c: UInt8) -> String { allPollingRates.first { $0.code == c }.map { "\($0.hz) \(L("Hz"))" } ?? String(format: "0x%02x", c) }
-
+func fmtPolling(_ c: UInt8, language: Lang? = nil) -> String {
+    func L(_ key: String) -> String { localized(key, context: nil, [], language: language) }
+    return allPollingRates.first { $0.code == c }.map { "\($0.hz) \(L("Hz"))" } ?? String(format: "0x%02x", c)
+}

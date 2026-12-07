@@ -2,6 +2,7 @@
 
 
 /* ButtonActions.swift */
+"run %@ time" = "%@-mal ausführen";
 "run %@ times" = "%@-mal ausführen";
 "repeat while held" = "solange gedrückt";
 "toggle repeat" = "Wiederholung ein/aus";
@@ -56,7 +57,7 @@
 "Delay " = "Verzögerung ";
 "ms" = "ms";
 "Recorded step" = "Aufgezeichneter Schritt";
-"click" = "Klick";
+"click %@" = "Klick %@";
 "scroll" = "Scrollen";
 "Macro %@ (unreadable)" = "Makro %@ (nicht lesbar)";
 "left" = "links";
@@ -65,12 +66,30 @@
 "back" = "Zurück";
 "forward" = "Vorwärts";
 
+/* MouseState.swift */
+"polling" = "Abfragerate";
+"lift-off" = "Abhebedistanz";
+"angle snap" = "Angle snapping";
+"ripple" = "Ripple control";
+"motion sync" = "Motion sync";
+"debounce" = "Debounce";
+"sleep" = "Ruhezustand";
+"low power" = "Energiesparen";
+"LED effect" = "LED-Effekt";
+"LED brightness" = "LED-Helligkeit";
+"stage colours" = "Stufenfarben";
+"dongle LED" = "Dongle-LED";
+"active profile" = "aktives Profil";
+"DPI steps##restore" = "DPI-Stufen";
+"button %@" = "Taste %@";
+"profile %1$@: %2$@" = "Profil %1$@: %2$@";
+
 /* Snapshots.swift */
 "dongle LED: not checked on this connection" = "Dongle-LED: bei dieser Verbindung nicht geprüft";
 
 /* TrustGate.swift */
 "No dongle or USB mouse found" = "Kein Dongle und keine USB-Maus gefunden";
-"Write to the device failed" = "Schreiben auf das Gerät fehlgeschlagen";
+"Write to the device failed" = "Das Schreiben auf das Gerät ist fehlgeschlagen";
 "Mouse is asleep" = "Die Maus ist im Ruhezustand";
 "Mouse did not answer" = "Die Maus hat nicht geantwortet";
 "Mouse rejected the value" = "Die Maus hat den Wert abgelehnt";
@@ -89,7 +108,7 @@
 
 /* UI/AboutWindow.swift */
 "Diagnostics copied" = "Diagnose kopiert";
-"Diagnostics copied: paste it into the issue" = "Diagnose kopiert: füge sie in das Issue ein";
+"Diagnostics copied: paste it into the issue" = "Diagnose kopiert: Füge sie in das Issue ein";
 "dongle " = "Dongle ";
 "cable " = "Kabel ";
 "Connected: " = "Verbunden: ";
@@ -97,8 +116,8 @@
 "Copy diagnostics" = "Diagnose kopieren";
 "Report an issue" = "Problem melden";
 "MIT License" = "MIT-Lizenz";
-"Not affiliated with Pulsar Gaming Gears." = "Nicht mit Pulsar Gaming Gears verbunden.";
-"About" = "Über";
+"Not affiliated with Pulsar Gaming Gears." = "Steht in keiner Verbindung zu Pulsar Gaming Gears.";
+"About" = "Über XliteMouseControl";
 
 /* UI/MacrosSheet.swift */
 "Delete this macro?" = "Dieses Makro löschen?";
@@ -111,20 +130,21 @@
 "Macros on untested mice are view-only for now" = "Makros auf ungetesteten Mäusen sind vorerst schreibgeschützt";
 "Retry" = "Erneut versuchen";
 "No macros on the mouse" = "Keine Makros auf der Maus";
-"Reading the mouse…" = "Maus wird gelesen…";
+"Reading the mouse…" = "Maus wird ausgelesen …";
 "#%@ · " = "Nr. %@ · ";
+"%@ step" = "%@ Schritt";
 "%@ steps" = "%@ Schritte";
 "Edit" = "Bearbeiten";
 "Name" = "Name";
 "For example, scroll" = "Zum Beispiel: Scrollen";
 "%1$@ / %2$@ steps" = "%1$@ / %2$@ Schritte";
 "Repeat selection" = "Auswahl wiederholen";
-"Press a key or shortcut (Esc cancels)…" = "Taste oder Tastenkombination drücken (Esc bricht ab)…";
+"Press a key or shortcut (Esc cancels)…" = "Taste oder Tastenkombination drücken (Esc bricht ab) …";
 "Save to mouse" = "Auf Maus speichern";
 "Delay" = "Verzögerung";
-"Key press…" = "Tastendruck…";
-"Key down…" = "Taste gedrückt…";
-"Key up…" = "Taste losgelassen…";
+"Key press…" = "Tastendruck …";
+"Key down…" = "Taste gedrückt …";
+"Key up…" = "Taste losgelassen …";
 "Mouse click" = "Mausklick";
 "Mouse button down" = "Maustaste gedrückt";
 "Mouse button up" = "Maustaste losgelassen";
@@ -160,11 +180,11 @@
 "Could not apply the setting: " = "Die Einstellung konnte nicht angewendet werden: ";
 "Move the mouse and try again" = "Bewege die Maus und versuche es erneut";
 ", charging" = ", wird geladen";
-"Applying…" = "Wird angewendet…";
-"View-only: untested mouse" = "Nur Ansicht: Maus nicht getestet";
+"Applying…" = "Wird angewendet …";
+"View-only: untested mouse" = "Schreibgeschützt: Maus nicht getestet";
 "Profile" = "Profil";
 "stage" = "Stufe";
-"Custom…" = "Benutzerdefiniert…";
+"Custom…" = "Benutzerdefiniert …";
 "Off##menu" = "Aus";
 "Steady" = "Dauerlicht";
 "Breathing" = "Atmen";
@@ -172,7 +192,7 @@
 "Minimum" = "Minimum";
 "Brightness" = "Helligkeit";
 "Settings not read" = "Einstellungen nicht gelesen";
-"Settings…" = "Einstellungen…";
+"Settings…" = "Einstellungen …";
 "Refresh" = "Aktualisieren";
 "System" = "System";
 "Language" = "Sprache";
@@ -187,28 +207,28 @@
 
 /* UI/SettingsViews.swift */
 "Details" = "Details";
-"Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"." = "Fusion verwendet dieselben Befehle, aber eine Änderung kann trotzdem schiefgehen. Die App sichert zuerst deine aktuellen Einstellungen, damit du sie mit \"Einstellungen wiederherstellen\" zurückholen kannst.";
-"Works for you? Send diagnostics from the About window." = "Funktioniert es? Sende die Diagnose aus dem Fenster \"Über\".";
+"Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"." = "Fusion verwendet dieselben Befehle, aber eine Änderung kann trotzdem schiefgehen. Die App sichert zuerst deine aktuellen Einstellungen, damit du sie mit \"Sicherung wiederherstellen\" zurückholen kannst.";
+"Works for you? Send diagnostics from the About window." = "Funktioniert es? Sende die Diagnose aus dem Fenster \"Über XliteMouseControl\".";
 "%@ hasn't been tested with this app yet: settings are view-only." = "%@ wurde mit dieser App noch nicht getestet: Die Einstellungen sind schreibgeschützt.";
 "I understand the risks, allow changes" = "Ich verstehe die Risiken, Änderungen erlauben";
 "Unknown mouse model, settings are view-only" = "Unbekanntes Mausmodell, Einstellungen schreibgeschützt";
 "charging" = "wird geladen";
-"Untested mouse: send diagnostics from About" = "Ungetestete Maus: Diagnose unter \"Über\" senden";
+"Untested mouse: send diagnostics from About" = "Ungetestete Maus: Diagnose unter \"Über XliteMouseControl\" senden";
 "Make active" = "Aktivieren";
-"Restore saved settings" = "Einstellungen wiederherstellen";
+"Restore saved settings" = "Sicherung wiederherstellen";
 "Still differs: " = "Nicht wiederhergestellt: ";
 "Settings restored" = "Einstellungen wiederhergestellt";
-"Macros…" = "Makros…";
+"Macros…" = "Makros …";
 "Active profile" = "Aktives Profil";
 "Buttons" = "Tasten";
 "Left button" = "Linke Taste";
 "Right button" = "Rechte Taste";
 "Fixed" = "Fest";
 "Keyboard shortcut" = "Tastenkombination";
-"run N times…" = "N-mal ausführen…";
-"Press a shortcut…" = "Tastenkombination drücken…";
+"run N times…" = "N-mal ausführen …";
+"Press a shortcut…" = "Tastenkombination drücken …";
 "Not set" = "Nicht festgelegt";
-"Record…" = "Aufnehmen…";
+"Record…" = "Aufzeichnen …";
 "Times per press" = "Anzahl pro Tastendruck";
 "Assign" = "Zuweisen";
 "DPI steps" = "DPI-Stufen";

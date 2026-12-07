@@ -6,7 +6,13 @@ button name tables, which are shown through `L(x.en)`. Fails (exit 1) when
   - a key used in the code is missing from a non-English table, or a table has a key the code does not use;
   - a translation has other format specifiers than its key (%@, %1$@ ...; %% counts too);
   - `L(` is called with a first argument that is not a string literal, other than the table fields listed below;
-  - a key or context is not plain text (an interpolation inside the literal) or a .strings file fails `plutil -lint`.
+  - a key or context is not plain text (an interpolation inside the literal) or a .strings file fails `plutil -lint`;
+  - a table has the same key twice (plutil's JSON keeps the last one, so the raw file is scanned);
+  - the number of arguments of an `L(` call differs from what its key's specifiers need, or a key without specifiers
+    holds `%%` (a text without arguments is never formatted: it would show `%%`);
+  - a table-driven row (button names ...) is not parsed: its table holds more string literals than rows found.
+`Lp("one key", "other key", count: n)` is the plural call: both keys take the count as their one argument, and Russian's
+few form is the key "<other key>##few" (only the ru table has them).
 English has no table content: en.lproj exists so macOS counts English as a localization, its file holds a comment only.
 """
 import glob
@@ -83,7 +89,31 @@ def ws(s, i):
     return i
 
 
-used = {}   # table key -> first "file:line"
+def skip_arg_text(s, i):
+    """From i inside a call, to the `)` that closes it. Returns (index of that `)`, number of top-level arguments)."""
+    depth, commas, nonempty = 0, 0, False
+    while True:
+        c = s[i]
+        if c == '"':
+            i, _, _ = parse_lit(s, i)
+            nonempty = True
+            continue
+        if c in '([{':
+            depth += 1
+        elif c in ')]}':
+            if depth == 0:
+                return i, (commas + 1 if nonempty else 0)
+            depth -= 1
+        elif c == ',' and depth == 0:
+            commas += 1
+        elif c not in ' \t\r\n':
+            nonempty = True
+        i += 1
+
+
+used = {}        # table key -> first "file:line"
+used_few = {}    # Russian few-form keys ("<other>##few") -> "file:line"
+calls = []       # (table key, number of arguments passed, "file:line")
 for path in sorted(glob.glob(ROOT + '/Sources/*.swift') + glob.glob(ROOT + '/Sources/UI/*.swift')):
     rel = os.path.relpath(path, ROOT)
     if rel == 'Sources/Language.swift':
@@ -93,7 +123,8 @@ for path in sorted(glob.glob(ROOT + '/Sources/*.swift') + glob.glob(ROOT + '/Sou
     def where(pos):
         return '%s:%d' % (rel, s.count('\n', 0, pos) + 1)
 
-    for m in re.finditer(r'(?<![A-Za-z0-9_.])L\(', s):
+    for m in re.finditer(r'(?<![A-Za-z0-9_.])(?<!func )L(p?)\(', s):
+        plural = m.group(1) == 'p'
         i = m.end()
         if s[i] != '"':
             if not TABLE_FIELD_CALLS.match(s, m.start()):
@@ -105,37 +136,74 @@ for path in sorted(glob.glob(ROOT + '/Sources/*.swift') + glob.glob(ROOT + '/Sou
             continue
         key = decode(raw)
         j = ws(s, e)
+        if plural:
+            # Lp("one", "other", count: n)
+            if not s.startswith(',', j) or s[ws(s, j + 1)] != '"':
+                errors.append('%s: Lp needs two literal keys' % where(m.start()))
+                continue
+            k = ws(s, j + 1)
+            e2, raw2, interp2 = parse_lit(s, k)
+            if interp2:
+                errors.append('%s: interpolation inside an Lp key: "%s"' % (where(m.start()), raw2))
+                continue
+            other = decode(raw2)
+            k = ws(s, e2)
+            if not s.startswith(', count:', k):
+                errors.append('%s: Lp(one, other, count: n) expected' % where(m.start()))
+                continue
+            _, nargs = skip_arg_text(s, k + 1)   # the "count: n" argument counts as one
+            used.setdefault(key, where(m.start()))
+            used.setdefault(other, where(m.start()))
+            used_few.setdefault(other + '##few', where(m.start()))
+            calls.append((key, nargs, where(m.start())))
+            calls.append((other, nargs, where(m.start())))
+            continue
         if s.startswith(', context:', j):
             j = ws(s, j + len(', context:'))
             if s[j] != '"':
                 errors.append('%s: context is not a literal' % where(m.start()))
                 continue
-            _, craw, cinterp = parse_lit(s, j)
+            e, craw, cinterp = parse_lit(s, j)
             if cinterp:
                 errors.append('%s: context is not plain text' % where(m.start()))
                 continue
             key += '##' + decode(craw)
+            j = ws(s, e)
         used.setdefault(key, where(m.start()))
+        _, nargs = skip_arg_text(s, j + 1 if s[j] == ',' else j)   # j is at the `,` before the first argument or at the closing `)`
+        calls.append((key, nargs, where(m.start())))
 
     if rel in TABLE_FILES:
         pattern = TABLE_FILES[rel]
         if pattern is None:
-            spans = [(0, len(s))]
-            rows = re.finditer(r'\ben: ("(?:[^"\\]|\\.)*")', s)
+            span_text, base = s, 0
+            found = [(r.start(), r.group(1)) for r in re.finditer(r'\ben: ("(?:[^"\\]|\\.)*")', s)]
+            expected = len(re.findall(r'\bButtonAction\(', s))
+            what = 'ButtonAction( rows'
         else:
             sm = re.search(pattern, s)
             if not sm:
                 errors.append('%s: table declaration not found (%s)' % (rel, pattern))
                 continue
             end = s.index(']\n', sm.end())
-            rows = re.finditer(r'\((?:0x[0-9A-Fa-f]+|\d+), ("(?:[^"\\]|\\.)*")\)', s[sm.end():end])
-            rows = [(sm.end(), r) for r in rows]
-        if pattern is None:
-            for r in rows:
-                used.setdefault(decode(r.group(1)[1:-1]), where(r.start()))
-        else:
-            for base, r in rows:
-                used.setdefault(decode(r.group(1)[1:-1]), where(base + r.start()))
+            span_text, base = s[sm.end():end], sm.end()
+            found = [(base + r.start(), r.group(1)) for r in
+                     re.finditer(r'\((?:0x[0-9A-Fa-f]+|\d+), ("(?:[^"\\]|\\.)*")\)', span_text)]
+            expected, k = 0, 0
+            while k < len(span_text):
+                if span_text[k] == '"':
+                    k, _, _ = parse_lit(span_text, k)
+                    expected += 1
+                else:
+                    k += 1
+            what = 'string literals'
+        if len(found) != expected:
+            errors.append('%s: %d table rows parsed but the table holds %d %s: a row has a shape the checker does not read'
+                          % (rel, len(found), expected, what))
+        for pos, lit in found:
+            key = decode(lit[1:-1])
+            used.setdefault(key, where(pos))
+            calls.append((key, 0, where(pos)))
 
 SPEC = re.compile(r'%(?:(\d+)\$)?@')
 
@@ -144,11 +212,31 @@ def specifiers(text):
     return sorted(m.group(0) for m in SPEC.finditer(text)), text.count('%%')
 
 
+def args_needed(text):
+    """How many arguments String(format:) reads for the text: the %@ count, or the highest %N$@ index."""
+    nums = [int(m.group(1)) for m in SPEC.finditer(text) if m.group(1)]
+    if nums:
+        return max(nums)
+    return len(SPEC.findall(text))
+
+
 def stray_percent(text):
     """A lone % in a text that is formatted (has specifiers) would be eaten by String(format:)."""
     rest = SPEC.sub('', text.replace('%%', ''))
     return '%' in rest
 
+
+seen_calls = set()
+for key, nargs, at in calls:
+    base = key.split('##')[0]
+    need = args_needed(base)
+    if nargs != need and (key, nargs) not in seen_calls:
+        errors.append('%s: "%s" takes %d argument(s) but the call passes %d' % (at, key, need, nargs))
+    elif need == 0 and '%%' in base and (key, 'pct') not in seen_calls:
+        errors.append('%s: "%s" has no specifier, so it is never formatted: %%%% would show as it is, write a single %%' % (at, key))
+    seen_calls.add((key, nargs))
+    if need == 0:
+        seen_calls.add((key, 'pct'))
 
 tables = sorted(glob.glob(ROOT + '/Resources/*.lproj/Localizable.strings'))
 if not tables:
@@ -159,16 +247,27 @@ for t in tables:
     if lint.returncode != 0:
         errors.append('%s: plutil -lint failed: %s' % (lang, lint.stdout.strip() + lint.stderr.strip()))
         continue
+    raw_keys = re.findall(r'^\s*"((?:[^"\\]|\\.)*)"\s*=', open(t, encoding='utf-8').read(), re.M)
+    for dup in sorted({k for k in raw_keys if raw_keys.count(k) > 1}):
+        errors.append('%s: key twice in the table (the last one would win): "%s"' % (lang, dup))
     conv = subprocess.run(['plutil', '-convert', 'json', '-o', '-', t], capture_output=True, text=True)
     table = json.loads(conv.stdout)
     if lang == 'en':
         if table:
             errors.append('en: table must hold no keys (English is the key), found %d' % len(table))
         continue
+    if lang == 'ru':
+        for key in used_few:
+            if key not in table:
+                errors.append('ru: missing few-form key "%s" (used at %s)' % (key, used_few[key]))
     for key in used:
         if key not in table:
             errors.append('%s: missing key "%s" (used at %s)' % (lang, key, used[key]))
     for key, value in table.items():
+        if lang == 'ru' and key in used_few:
+            if specifiers(key) != specifiers(value):
+                errors.append('ru: format specifiers differ for "%s"' % key)
+            continue
         if key not in used:
             errors.append('%s: key not used in the code: "%s"' % (lang, key))
             continue

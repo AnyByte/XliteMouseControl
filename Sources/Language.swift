@@ -49,6 +49,14 @@ func loadStrings(_ l: Lang, bundle: Bundle = .main) -> [String: String] {
     return d
 }
 
+/// The language to use and its table: a language whose table is missing or empty (a broken or relocated bundle) is
+/// English entirely, so the texts and the number format agree.
+func loadLanguage(_ l: Lang, bundle: Bundle = .main) -> (Lang, [String: String]) {
+    if l == .en { return (.en, [:]) }
+    let table = loadStrings(l, bundle: bundle)
+    return table.isEmpty ? (.en, [:]) : (l, table)
+}
+
 /// The current language and its table, read from the main thread (UI) and from the HID queue (error texts).
 private let langLock = NSLock()
 private var currentLang: Lang?
@@ -58,9 +66,9 @@ private func state() -> (Lang, [String: String]) {
     langLock.lock()
     defer { langLock.unlock() }
     if currentLang == nil {
-        let l = resolveLang()
+        let (l, table) = loadLanguage(resolveLang())
         currentLang = l
-        currentTable = loadStrings(l)
+        currentTable = table
     }
     return (currentLang!, currentTable)
 }
@@ -68,11 +76,13 @@ private func state() -> (Lang, [String: String]) {
 /// Current UI language.
 var lang: Lang { state().0 }
 
+/// The "language" default as stored: "system" or a `Lang` raw value (what the Language menu shows as chosen).
+func languageSetting() -> String { UserDefaults.standard.string(forKey: "language") ?? "system" }
+
 /// Picks the UI language: nil is "system". Stores the default and reloads the table; the caller redraws.
 func setLang(_ l: Lang?) {
     UserDefaults.standard.set(l?.rawValue ?? "system", forKey: "language")
-    let resolved = resolveLang()
-    let table = loadStrings(resolved)
+    let (resolved, table) = loadLanguage(resolveLang())
     langLock.lock()
     currentLang = resolved
     currentTable = table
@@ -98,4 +108,38 @@ func localized(_ key: String, context: String?, _ args: [CVarArg], language: Lan
     }
     if args.isEmpty { return text }
     return String(format: text, arguments: args.map { String(describing: $0) as NSString })
+}
+
+// MARK: Plurals
+
+/// The plural class of a count: Russian has one (1, 21, ...), few (2-4, 22-24, ...) and many (the rest, "other");
+/// French counts 0 as one; English, German and Spanish have one (1) and other; Chinese, Japanese and Korean have a single
+/// form (their two texts are the same).
+enum PluralForm { case one, few, other }
+
+func pluralForm(_ n: Int, _ l: Lang) -> PluralForm {
+    switch l {
+    case .ru:
+        let m10 = n % 10, m100 = n % 100
+        if m10 == 1 && m100 != 11 { return .one }
+        if (2...4).contains(m10) && !(12...14).contains(m100) { return .few }
+        return .other
+    case .fr: return n == 0 || n == 1 ? .one : .other
+    default: return n == 1 ? .one : .other
+    }
+}
+
+/// A text with a count: `one` is the English text for 1 ("%@ step"), `other` for the rest ("%@ steps"); both are
+/// table keys (Chinese, Japanese and Korean give them the same text), and Russian's few form is the key
+/// "<other>##few". The count is the one argument.
+func Lp(_ one: String, _ other: String, count: Int) -> String { localizedPlural(one, other, count: count) }
+
+func localizedPlural(_ one: String, _ other: String, count: Int, language: Lang? = nil) -> String {
+    let l = language ?? lang
+    switch pluralForm(count, l) {
+    case .one: return localized(one, context: nil, [count], language: language)
+    case .few:
+        return localized(other, context: "few", [count], language: language)   // a missing text falls back to `other`
+    case .other: return localized(other, context: nil, [count], language: language)
+    }
 }

@@ -133,7 +133,7 @@ func macroSummary(_ events: [MacroEvent]) -> String {
         switch (e, next) {
         case (.key(true, let u), .key(false, let v)?) where u == v: parts.append(hidName(u)); i += 2; continue
         case (.mouse(true, let b), .mouse(false, let c)?) where b == c:
-            parts.append(L("click") + " " + (mouseButtonNames.first { $0.mask == b }.map { L($0.en) } ?? "\(b)")); i += 2; continue
+            parts.append(L("click %@", mouseButtonNames.first { $0.mask == b }.map { L($0.en) } ?? "\(b)")); i += 2; continue
         default: break
         }
         switch e {

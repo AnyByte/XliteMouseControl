@@ -136,6 +136,8 @@ struct Link: Equatable {
 
     var wired: Bool { dongle == nil }
     var name: String { model?.name ?? L("Pulsar (unknown model)") }
+    /// The name in English (the log and the diagnostics).
+    var englishName: String { model?.name ?? localized("Pulsar (unknown model)", context: nil, [], language: .en) }
     var trusted: Bool { model?.tested == true }
     var pollingRates: [(hz: Int, code: UInt8)] { ratesOf(dongle) }
     var dpiMax: Int { model?.dpiMax ?? 32000 }

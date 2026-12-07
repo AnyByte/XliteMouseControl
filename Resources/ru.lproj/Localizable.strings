@@ -2,7 +2,9 @@
 
 
 /* ButtonActions.swift */
+"run %@ time" = "запуск %@ раз";
 "run %@ times" = "запуск %@ раз";
+"run %@ times##few" = "запуск %@ раза";
 "repeat while held" = "пока зажата";
 "toggle repeat" = "по переключению";
 "Macro" = "Макрос";
@@ -56,7 +58,7 @@
 "Delay " = "Пауза ";
 "ms" = "мс";
 "Recorded step" = "Записанный шаг";
-"click" = "клик";
+"click %@" = "клик %@";
 "scroll" = "прокрутка";
 "Macro %@ (unreadable)" = "Макрос %@ (не читается)";
 "left" = "левая";
@@ -64,6 +66,24 @@
 "middle" = "средняя";
 "back" = "назад";
 "forward" = "вперёд";
+
+/* MouseState.swift */
+"polling" = "частота опроса";
+"lift-off" = "высота отрыва";
+"angle snap" = "Angle snapping";
+"ripple" = "Ripple control";
+"motion sync" = "Motion sync";
+"debounce" = "Debounce";
+"sleep" = "сон";
+"low power" = "экономия энергии";
+"LED effect" = "эффект подсветки";
+"LED brightness" = "яркость подсветки";
+"stage colours" = "цвета ступеней";
+"dongle LED" = "индикатор донгла";
+"active profile" = "активный профиль";
+"DPI steps##restore" = "ступени DPI";
+"button %@" = "кнопка %@";
+"profile %1$@: %2$@" = "профиль %1$@: %2$@";
 
 /* Snapshots.swift */
 "dongle LED: not checked on this connection" = "Светодиод донгла: на этом подключении не проверен";
@@ -113,7 +133,9 @@
 "No macros on the mouse" = "На мыши нет макросов";
 "Reading the mouse…" = "Читаю мышь…";
 "#%@ · " = "№%@ · ";
+"%@ step" = "%@ шаг";
 "%@ steps" = "%@ шагов";
+"%@ steps##few" = "%@ шага";
 "Edit" = "Изменить";
 "Name" = "Имя";
 "For example, scroll" = "Например, прокрутка";

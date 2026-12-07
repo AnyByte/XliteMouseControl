@@ -69,7 +69,7 @@ func takeSnapshot(_ d: Dongle, onlyProfile: UInt8? = nil) -> Result<MouseSnapsho
         }
         guard let g = global else { return .failure(.badValue) }
         let link = d.link
-        return .success(MouseSnapshot(model: link.name, mousePID: link.mousePID, linkPID: link.linkPID,
+        return .success(MouseSnapshot(model: link.englishName, mousePID: link.mousePID, linkPID: link.linkPID,
                                       date: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)),
                                       activeProfile: active, polling: g.polling, angleSnap: g.angleSnap, ripple: g.ripple,
                                       motionSync: g.motionSync, debounce: g.debounce,
@@ -93,7 +93,8 @@ func saveSnapshot(_ s: MouseSnapshot, in dir: URL = snapshotDir()) -> URL? {
         try snapshotEncoder().encode(s).write(to: url, options: .atomic)
         return url
     } catch {
-        logLine("snapshot not saved: \(error.localizedDescription)")
+        let e = error as NSError
+        logLine("snapshot not saved: \(e.domain) \(e.code)")   // not localizedDescription: the log stays English
         return nil
     }
 }
@@ -159,16 +160,19 @@ func restoreChanges(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?, have:
 
 /// Baseline items a restore on this connection cannot compare (the dongle LED is read and written on the 5403 only).
 /// They count as "still differs": a baseline is deleted only when everything in it was checked.
-func restoreUnchecked(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?) -> [String] {
-    onlyProfile == nil && s.dongleLED != nil && link.dongle != .k8LED
-        ? [L("dongle LED: not checked on this connection")] : []
+func restoreUnchecked(_ s: MouseSnapshot, _ link: Link, onlyProfile: UInt8?, language: Lang? = nil) -> [String] {
+    func L(_ key: String, _ args: CVarArg...) -> String { localized(key, context: nil, args, language: language) }   // shadows the global L
+    return onlyProfile == nil && s.dongleLED != nil && link.dongle != .k8LED ? [L("dongle LED: not checked on this connection")] : []
 }
 
-/// Labels of the items that differ ("profile 5: lift-off", "polling"), without repeats, in order.
-func restoreLabels(_ changes: [(profile: UInt8?, change: Change)]) -> [String] {
+/// Labels of the items that differ ("profile 5: lift-off", "polling"), without repeats, in order. The window shows them
+/// in the UI language (`language` nil), the CLI in English.
+func restoreLabels(_ changes: [(profile: UInt8?, change: Change)], language: Lang? = nil) -> [String] {
+    func L(_ key: String, _ args: CVarArg...) -> String { localized(key, context: nil, args, language: language) }   // shadows the global L
     var seen = Set<String>()
     return changes.compactMap { c in
-        let l = c.profile.map { "profile \($0): \(c.change.label)" } ?? c.change.label
+        let name = c.change.label(language: language)
+        let l = c.profile.map { L("profile %1$@: %2$@", $0, name) } ?? name
         return seen.insert(l).inserted ? l : nil
     }
 }
@@ -176,7 +180,7 @@ func restoreLabels(_ changes: [(profile: UInt8?, change: Change)]) -> [String] {
 /// Puts the mouse back to the baseline `s`: reads the mouse, writes only what differs (each write read back by
 /// `apply`), then reads everything once more. Returns the items that still differ (empty = everything restored and
 /// verified). A restore never takes a snapshot of its own (the baseline exists).
-func restoreSnapshot(_ d: Dongle, _ s: MouseSnapshot, onlyProfile: UInt8?) -> Result<[String], HIDError> {
+func restoreSnapshot(_ d: Dongle, _ s: MouseSnapshot, onlyProfile: UInt8?, language: Lang? = nil) -> Result<[String], HIDError> {
     guard s.mousePID == d.link.mousePID else { return .failure(.badValue) }
     let before: MouseSnapshot
     switch takeSnapshot(d, onlyProfile: onlyProfile) { case .success(let v): before = v; case .failure(let e): return .failure(e) }
@@ -192,7 +196,8 @@ func restoreSnapshot(_ d: Dongle, _ s: MouseSnapshot, onlyProfile: UInt8?) -> Re
     // What still differs is what failed, whatever the writes' own read-backs said.
     switch takeSnapshot(d, onlyProfile: onlyProfile) {
     case .success(let after):
-        return .success(restoreLabels(restoreChanges(s, d.link, onlyProfile: onlyProfile, have: after)) + restoreUnchecked(s, d.link, onlyProfile: onlyProfile))
+        return .success(restoreLabels(restoreChanges(s, d.link, onlyProfile: onlyProfile, have: after), language: language)
+                        + restoreUnchecked(s, d.link, onlyProfile: onlyProfile, language: language))
     case .failure(let e): return .failure(e)
     }
 }
@@ -200,9 +205,9 @@ func restoreSnapshot(_ d: Dongle, _ s: MouseSnapshot, onlyProfile: UInt8?) -> Re
 /// The restore both the CLI and the window run: the baseline of the connected mouse written back. nil = no baseline.
 /// A full restore that verified deletes the baseline (the next experimental session takes a fresh one) and forgets the
 /// LED choices remembered for this mouse; a single profile keeps it, the other profiles are not checked.
-func restoreBaseline(_ d: Dongle, onlyProfile: UInt8?, in dir: URL = snapshotDir()) -> Result<[String]?, HIDError> {
+func restoreBaseline(_ d: Dongle, onlyProfile: UInt8?, language: Lang? = nil, in dir: URL = snapshotDir()) -> Result<[String]?, HIDError> {
     guard let base = baselineSnapshot(mousePID: d.link.mousePID, in: dir) else { return .success(nil) }
-    let left = restoreSnapshot(d, base, onlyProfile: onlyProfile)
+    let left = restoreSnapshot(d, base, onlyProfile: onlyProfile, language: language)
     if case .success(let items) = left {
         forgetLED(profiles: base.profiles.map { $0.profile }.filter { onlyProfile == nil || $0 == onlyProfile }, mousePID: base.mousePID)
         if items.isEmpty && onlyProfile == nil { deleteBaseline(mousePID: base.mousePID, in: dir) }

@@ -163,25 +163,28 @@ enum Change {
 }
 
 extension Change {
-    /// Short English name, for restore reports ("profile 5: lift-off").
-    var label: String {
+    /// Short name for restore reports ("lift-off"): in the UI language (the settings window), or `.en` (the CLI).
+    func label(language: Lang? = nil) -> String {
+        // Shadows the global L (the same calls, in `language`).
+        func L(_ key: String, _ args: CVarArg...) -> String { localized(key, context: nil, args, language: language) }
+        func L(_ key: String, context: String) -> String { localized(key, context: context, [], language: language) }
         switch self {
         case .dpi: return "DPI"
-        case .polling: return "polling"
-        case .lod: return "lift-off"
-        case .angleSnap: return "angle snap"
-        case .ripple: return "ripple"
-        case .motionSync: return "motion sync"
-        case .debounce: return "debounce"
-        case .sleep: return "sleep"
-        case .lowPower: return "low power"
-        case .ledEffect: return "LED effect"
-        case .ledBrightness: return "LED brightness"
-        case .stageColor, .stageColors: return "stage colours"
-        case .dongleLED: return "dongle LED"
-        case .activeProfile: return "active profile"
-        case .dpiSteps: return "DPI steps"
-        case .button(let id, _): return String(format: "button %02x", id)
+        case .polling: return L("polling")
+        case .lod: return L("lift-off")
+        case .angleSnap: return L("angle snap")
+        case .ripple: return L("ripple")
+        case .motionSync: return L("motion sync")
+        case .debounce: return L("debounce")
+        case .sleep: return L("sleep")
+        case .lowPower: return L("low power")
+        case .ledEffect: return L("LED effect")
+        case .ledBrightness: return L("LED brightness")
+        case .stageColor, .stageColors: return L("stage colours")
+        case .dongleLED: return L("dongle LED")
+        case .activeProfile: return L("active profile")
+        case .dpiSteps: return L("DPI steps", context: "restore")
+        case .button(let id, _): return L("button %@", String(format: "%02x", id))
         }
     }
     var isActiveProfile: Bool { if case .activeProfile = self { return true } else { return false } }

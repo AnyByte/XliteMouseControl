@@ -93,7 +93,7 @@ struct MacrosSheet: View {
                             Spacer(minLength: 8)
                             // Two macros of one name (a copy a failed save left): the number tells them apart, as the messages name it.
                             let twin = m.macros.contains { $0.id != macro.id && $0.name == macro.name }
-                            Text((twin ? L("#%@ · ", macro.id) : "") + L("%@ steps", macro.events.count))
+                            Text((twin ? L("#%@ · ", macro.id) : "") + Lp("%@ step", "%@ steps", count: macro.events.count))
                                 .font(.caption).foregroundColor(.secondary)
                             Button(L("Edit")) { deleteError = nil; mode = .edit(macro) }.modifier(GlassButton())
                                 .disabled(macro.unreadable || !m.macrosWritable)

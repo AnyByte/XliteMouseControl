@@ -42,7 +42,7 @@ func modelSelfTest() -> Bool {
     check(readRegisters(xl8) == [0x0881, 0x0883, 0x0885, 0x0888, 0x0889], "on 5403: dongle LED too")
     check(logTail("a\nb\n\nc\n", 2) == ["b", "c"], "log tail skips empty lines")
     let diag = diagnosticsText(header: ["app 9.9"], mouse: .failure(.asleep), log: ["l1"])
-    check(diag.contains("app 9.9") && diag.contains(HIDError.asleep.text) && diag.contains("l1"), "diagnostics without an answering mouse")
+    check(diag.contains("app 9.9") && diag.contains(HIDError.asleep.englishText) && diag.contains("l1"), "diagnostics without an answering mouse")
     var w = Settings(); w.dpi = [1, 1, 1, 0x90, 0x01, 0x90, 0x01] + [UInt8](repeating: 0, count: 25); w.lodTenths = 10
     check(!settingsLines(w, identify(linkPID: 0x1401, reportedPID: 0)).joined().contains("sleep"), "no sleep line without battery")
     check(settingsLines(w, identify(linkPID: 0x3401, reportedPID: 0)).joined().contains("sleep"), "Xlite keeps its sleep line")
@@ -123,9 +123,9 @@ func modelSelfTest() -> Bool {
         c.profiles[1].buttons["04"] = [1, 5, 0, 0]
     }
     let diff5 = restoreChanges(sx, x2, onlyProfile: 5, have: changedNow)
-    check(restoreLabels(diff5) == ["profile 5: lift-off", "profile 5: LED brightness", "profile 5: button 04"], "restore one profile: only the three items that differ")
+    check(restoreLabels(diff5, language: .en) == ["profile 5: lift-off", "profile 5: LED brightness", "profile 5: button 04"], "restore one profile: only the three items that differ")
     let diffAll = restoreChanges(sx, x2, onlyProfile: nil, have: changedNow)
-    check(restoreLabels(diffAll) == ["profile 5: lift-off", "profile 5: LED brightness", "profile 5: button 04", "polling", "active profile"] && diffAll.last?.change.isActiveProfile == true && !diffAll.contains { $0.profile == 1 }, "restore all: untouched profile 1 and the equal globals are not written, the active profile only if it differs")
+    check(restoreLabels(diffAll, language: .en) == ["profile 5: lift-off", "profile 5: LED brightness", "profile 5: button 04", "polling", "active profile"] && diffAll.last?.change.isActiveProfile == true && !diffAll.contains { $0.profile == 1 }, "restore all: untouched profile 1 and the equal globals are not written, the active profile only if it differs")
     // Dongle LED: written after the active profile (it lands on the baseline's profile), also when another profile was active.
     func indexOf(_ ch: [(profile: UInt8?, change: Change)], _ f: (Change) -> Bool) -> Int? { ch.firstIndex { f($0.change) } }
     let ledAfter = restoreChanges(sx, x2a, onlyProfile: nil, have: changedNow)
@@ -233,7 +233,7 @@ func macroBindTest() -> Bool {
             var edit = saved.macro
             edit.events = [.wheel(up: false), .delay(ms: 20)]
             switch saveMacroOnMouse(d, edit, existing: list, progress: nil) {
-            case .failure(let e): print("re-save failed: \(e.text)"); ok = false
+            case .failure(let e): print("re-save failed: \(e.englishText)"); ok = false
             case .success(let again):
                 let nid = again.macro.id
                 let want: [UInt8] = [4, UInt8(nid & 0xFF), UInt8(nid >> 8), 3]
@@ -264,7 +264,7 @@ func macroBindTest() -> Bool {
     }
     switch r {
     case .success(let ok): print(ok ? "BIND TEST PASS" : "BIND TEST FAIL"); return ok
-    case .failure(let e): print("error: \(e.text)"); return false
+    case .failure(let e): print("error: \(e.englishText)"); return false
     }
 }
 
@@ -312,7 +312,7 @@ func macroTestWrite() -> Bool {
     }
     switch r {
     case .success(let ok): print(ok ? "TEST WRITE PASS" : "TEST WRITE FAIL"); return ok
-    case .failure(let e): print("error: \(e.text)"); return false
+    case .failure(let e): print("error: \(e.englishText)"); return false
     }
 }
 
@@ -329,7 +329,7 @@ func cli() -> Never {
             print("macros on the mouse: \(list.count)")
             list.forEach(printMacro)
             exit(0)
-        case .failure(let e): print("error: \(e.text)"); exit(1)
+        case .failure(let e): print("error: \(e.englishText)"); exit(1)
         }
     }
     if args.contains("--macro-bind-test") { exit(macroBindTest() ? 0 : 1) }
@@ -339,8 +339,8 @@ func cli() -> Never {
     }
     if args.contains("--once") {
         switch retrying(4, { withDongle(readBattery) }) {
-        case .success(let b): print("\(b.name)" + (b.percent.map { ": \($0)%" } ?? "") + (b.charging ? " (charging)" : "")); exit(0)
-        case .failure(let e): print("error: \(e.text)"); exit(1)
+        case .success(let b): print("\(b.link.englishName)" + (b.percent.map { ": \($0)%" } ?? "") + (b.charging ? " (charging)" : "")); exit(0)
+        case .failure(let e): print("error: \(e.englishText)"); exit(1)
         }
     }
     if args.contains("--diagnostics") { print(collectDiagnostics(), terminator: ""); exit(0) }
@@ -349,7 +349,7 @@ func cli() -> Never {
         case .success(let (s, link)):
             settingsLines(s, link).forEach { print($0) }
             exit(0)
-        case .failure(let e): print("error: \(e.text)"); exit(1)
+        case .failure(let e): print("error: \(e.englishText)"); exit(1)
         }
     }
     if args.contains("--profiles") {
@@ -357,7 +357,7 @@ func cli() -> Never {
         let r = retrying(4) { withDongle { d, _ in profileLines(d) } }
         switch r {
         case .success(let lines): lines.forEach { print($0) }; exit(0)
-        case .failure(let e): print("error: \(e.text)"); exit(1)
+        case .failure(let e): print("error: \(e.englishText)"); exit(1)
         }
     }
     if args.contains("--restore") {
@@ -367,11 +367,11 @@ func cli() -> Never {
             guard pi + 1 < args.count, let p = UInt8(args[pi + 1]), (1...6).contains(p) else { print("usage: --profile 1...6"); exit(2) }
             only = p
         }
-        let r = retrying(3) { withDongle(once: true) { d, _ in restoreBaseline(d, onlyProfile: only) } }
+        let r = retrying(3) { withDongle(once: true) { d, _ in restoreBaseline(d, onlyProfile: only, language: .en) } }
         switch r {
         case .success(let failed?): print(failed.isEmpty ? "ok" : "still differs: " + failed.joined(separator: ", ")); exit(failed.isEmpty ? 0 : 1)
         case .success(nil): print("no baseline"); exit(1)
-        case .failure(let e): print("error: \(e.text)"); exit(1)
+        case .failure(let e): print("error: \(e.englishText)"); exit(1)
         }
     }
     if let i = args.firstIndex(of: "--set"), i + 1 < args.count {
@@ -422,7 +422,7 @@ func cli() -> Never {
         var c = change
         switch retrying(3, { withDongle { d, _ in apply(&c, d, profile: target) } }) {
         case .success: print("ok"); exit(0)
-        case .failure(let e): print("error: \(e.text)"); exit(1)
+        case .failure(let e): print("error: \(e.englishText)"); exit(1)
         }
     }
     print("usage: XliteMouseControl [--once | --settings | --profiles | --macros | --macro-selftest | --macro-test-write | --macro-bind-test | --set key=value [--profile N] | --restore [--profile N] | --settings-window]"); exit(2)
@@ -459,6 +459,48 @@ func l10nSelfTest() -> Bool {
     check(resolveLang(setting: "ja", preferences: ["ru-RU"]) == .ja && resolveLang(setting: "bogus", preferences: ["ru-RU"]) == .ru
           && resolveLang(setting: nil, preferences: ["ko-KR"]) == .ko, "the default overrides the system; unknown values mean system")
     check(Lang.allCases.filter(usesDecimalComma) == [.fr, .es, .de, .ru], "decimal comma: ru fr es de only")
+    // Plurals: one text for 1, one for the rest, Russian has a third (2-4) form.
+    func plural(_ n: Int, _ l: Lang) -> String { localizedPlural("%@ step", "%@ steps", count: n, language: l) }
+    check(plural(1, .en) == "1 step" && plural(0, .en) == "0 steps" && plural(2, .en) == "2 steps", "plural en: 1 step, 0 and 2 steps")
+    check([1, 2, 5, 11, 21, 22, 25, 111, 112].map { plural($0, .ru) } == ["1 шаг", "2 шага", "5 шагов", "11 шагов", "21 шаг", "22 шага", "25 шагов", "111 шагов", "112 шагов"],
+          "plural ru: one, few and many forms")
+    check(localizedPlural("run %@ time", "run %@ times", count: 3, language: .ru) == "запуск 3 раза" && localizedPlural("run %@ time", "run %@ times", count: 1, language: .ru) == "запуск 1 раз"
+          && localizedPlural("run %@ time", "run %@ times", count: 7, language: .ru) == "запуск 7 раз", "plural ru: run N times")
+    check(plural(1, .de) == "1 Schritt" && plural(3, .de) == "3 Schritte" && plural(0, .fr) == "0 étape" && plural(1, .fr) == "1 étape" && plural(2, .fr) == "2 étapes"
+          && plural(1, .es) == "1 paso" && plural(4, .es) == "4 pasos", "plural de, fr, es")
+    check(localizedPlural("run %@ time", "run %@ times", count: 1, language: .es) == "ejecutar 1 vez" && localizedPlural("run %@ time", "run %@ times", count: 1, language: .en) == "run 1 time",
+          "plural: run 1 time")
+    check(plural(1, .ja) == "1ステップ" && plural(5, .ja) == "5ステップ" && plural(1, .ko) == "단계 1개" && plural(1, .zhHans) == "1 个步骤", "plural ja, ko, zh: one wording for every count")
+    check(pluralForm(0, .en) == .other && pluralForm(1, .en) == .one && pluralForm(0, .fr) == .one && pluralForm(2, .fr) == .other && pluralForm(12, .ru) == .other, "plural classes")
+    // Word order of the macro summary and the restore labels come from the tables.
+    check(localized("click %@", context: nil, ["левая"], language: .ru) == "клик левая" && localized("click %@", context: nil, ["左"], language: .ja) == "左クリック"
+          && localized("click %@", context: nil, ["왼쪽"], language: .ko) == "왼쪽 클릭" && localized("click %@", context: nil, ["左"], language: .zhHans) == "左键点击", "click %@: word order per language")
+    check(Change.lod(10).label(language: .en) == "lift-off" && Change.lod(10).label(language: .de) == "Abhebedistanz" && Change.dpiSteps(active: nil, values: [800]).label(language: .en) == "DPI steps"
+          && Change.dpiSteps(active: nil, values: [800]).label(language: .ru) == "ступени DPI" && Change.button(4, ButtonBinding(type: 1, a1: 1, a2: 0, a3: 0)).label(language: .ru) == "кнопка 04"
+          && restoreLabels([(5, .lod(10)), (nil, .polling(1))], language: .ja) == ["プロファイル5: リフトオフ距離", "ポーリングレート"], "restore labels are localized, English with .en")
+    // A table that does not load: English entirely.
+    check(loadLanguage(.ru).0 == .ru && loadLanguage(.ru, bundle: Bundle(path: "/tmp")!).0 == .en && loadLanguage(.ru, bundle: Bundle(path: "/tmp")!).1.isEmpty, "a language without a table falls back to English")
+    // Diagnostics, the log and the CLI stay English whatever the UI language is.
+    let savedSetting = UserDefaults.standard.string(forKey: "language")
+    setLang(.ko)
+    defer { if let s = savedSetting { setLang(Lang(rawValue: s)) } else { setLang(nil); UserDefaults.standard.removeObject(forKey: "language") } }
+    check(lang == .ko && HIDError.asleep.text != HIDError.asleep.englishText && HIDError.asleep.englishText == "Mouse is asleep", "ko UI: the error text is Korean, its English form is Mouse is asleep")
+    check(HIDError.macroCopyLeft(7).englishText.hasPrefix("Saving failed, and an unfinished copy (#7)"), "English error text keeps its argument")
+    let koDiag = diagnosticsText(header: ["app 9.9", languageLine()], mouse: .failure(.asleep), log: ["l1"])
+    check(koDiag.contains("mouse: no answer (Mouse is asleep)") && koDiag.contains("language: ko (setting: ko)") && !koDiag.contains(HIDError.asleep.text), "diagnostics under ko: English reason and the language line")
+    var koSettings = Settings(); koSettings.dpi = [1, 1, 1, 0x90, 0x01, 0x90, 0x01] + [UInt8](repeating: 0, count: 25); koSettings.lodTenths = 7; koSettings.polling = 0x01
+    let koLines = settingsLines(koSettings, identify(linkPID: 0x3401, reportedPID: 0)).joined(separator: "\n")
+    check(koLines.contains("LOD 0.7 mm") && koLines.contains("polling 125 Hz"), "settings lines under ko: English units and decimal point")
+    check(identify(linkPID: 0x5402, reportedPID: 0).englishName == "Pulsar (unknown model)" && identify(linkPID: 0x5402, reportedPID: 0).name != "Pulsar (unknown model)", "unknown model: Korean name in the UI, English in the log")
+    check(macroSummary([.mouse(down: true, button: 1), .mouse(down: false, button: 1)]) == "왼쪽 클릭", "macro summary under ko: natural word order")
+    let notice = SettingsModel(queue: DispatchQueue(label: "xmc-selftest-notice"))
+    notice.showMouseChangedNotice()
+    check(notice.notice == HIDError.mouseChanged.text, "mouse-change notice shown (ko)")
+    setLang(.de)
+    notice.clearMouseNotice()
+    check(notice.notice == nil, "mouse-change notice clears after a language switch (flag, not text)")
+    notice.showMouseChangedNotice(); notice.notice = "Settings restored"; notice.clearMouseNotice()
+    check(notice.notice == "Settings restored", "a restore result is not taken for the mouse-change notice")
     print(failed == 0 ? "PASS" : "FAILED: \(failed)")
     return failed == 0
 }

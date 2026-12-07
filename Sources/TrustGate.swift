@@ -50,7 +50,16 @@ enum HIDError: Error, Equatable {
     /// reply in the wrong shape or for another register (.badValue, "invalid value") is about no input of theirs.
     var readError: HIDError { self == .badValue ? .noAnswer : self }
 
-    var text: String {
+    /// The error in the UI language (what the windows and the menu show).
+    var text: String { message(in: nil) }
+
+    /// The error in English whatever the UI language is: what the log, the diagnostics and the CLI print, so a report
+    /// reads the same for everyone.
+    var englishText: String { message(in: .en) }
+
+    private func message(in l: Lang?) -> String {
+        // Shadows the global L: the same call, in language `l`.
+        func L(_ key: String, _ args: CVarArg...) -> String { localized(key, context: nil, args, language: l) }
         switch self {
         case .noDongle: return L("No dongle or USB mouse found")
         case .writeFailed: return L("Write to the device failed")

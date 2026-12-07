@@ -2,8 +2,9 @@
 
 
 /* ButtonActions.swift */
+"run %@ time" = "ejecutar %@ vez";
 "run %@ times" = "ejecutar %@ veces";
-"repeat while held" = "mientras se mantiene";
+"repeat while held" = "mientras esté pulsado";
 "toggle repeat" = "alternar repetición";
 "Macro" = "Macro";
 "Custom" = "Personalizado";
@@ -56,7 +57,7 @@
 "Delay " = "Retraso ";
 "ms" = "ms";
 "Recorded step" = "Paso grabado";
-"click" = "clic";
+"click %@" = "clic %@";
 "scroll" = "desplazamiento";
 "Macro %@ (unreadable)" = "Macro %@ (ilegible)";
 "left" = "izquierdo";
@@ -64,6 +65,24 @@
 "middle" = "central";
 "back" = "atrás";
 "forward" = "adelante";
+
+/* MouseState.swift */
+"polling" = "tasa de sondeo";
+"lift-off" = "despegue";
+"angle snap" = "Angle snapping";
+"ripple" = "Ripple control";
+"motion sync" = "Motion sync";
+"debounce" = "Debounce";
+"sleep" = "reposo";
+"low power" = "ahorro de energía";
+"LED effect" = "efecto LED";
+"LED brightness" = "brillo del LED";
+"stage colours" = "colores de los niveles";
+"dongle LED" = "LED del receptor";
+"active profile" = "perfil activo";
+"DPI steps##restore" = "niveles de DPI";
+"button %@" = "botón %@";
+"profile %1$@: %2$@" = "perfil %1$@: %2$@";
 
 /* Snapshots.swift */
 "dongle LED: not checked on this connection" = "LED del receptor: no comprobado en esta conexión";
@@ -81,7 +100,7 @@
 "Could not move the buttons to the new version; the buttons and the old macro are as they were" = "No se pudieron pasar los botones a la nueva versión; los botones y la macro anterior siguen como estaban";
 "Could not move the buttons to the new version or back: both versions of the macro are on the mouse, and both work. Check the buttons" = "No se pudieron pasar los botones a la nueva versión ni devolverlos a la anterior: ambas versiones de la macro están en el ratón y las dos funcionan. Revisa los botones";
 "No free macro number on the mouse (an edit briefly needs one more). Delete a macro you do not need, or reassign buttons that still point at a deleted one" = "No queda ningún número de macro libre en el ratón (una edición necesita uno más durante un momento). Elimina una macro que no necesites o reasigna los botones que aún apunten a una macro eliminada";
-"This mouse is untested, its settings are view-only. You can allow changes in the Settings window" = "Este ratón no está probado y sus ajustes son de solo lectura. Puedes permitir cambios en la ventana Configuración";
+"This mouse is untested, its settings are view-only. You can allow changes in the Settings window" = "Este ratón no está probado y sus ajustes son de solo lectura. Puedes permitir cambios en la ventana Ajustes";
 "This mouse or dongle does not support that" = "Este ratón o receptor no lo admite";
 "A different mouse is connected, the change was not written. The settings were re-read" = "Hay otro ratón conectado; el cambio no se escribió. Se volvieron a leer los ajustes";
 "Could not save a backup of the settings; nothing was changed" = "No se pudo guardar una copia de seguridad de los ajustes; no se cambió nada";
@@ -89,7 +108,7 @@
 
 /* UI/AboutWindow.swift */
 "Diagnostics copied" = "Diagnóstico copiado";
-"Diagnostics copied: paste it into the issue" = "Diagnóstico copiado: pégalo en el issue";
+"Diagnostics copied: paste it into the issue" = "Diagnóstico copiado: pégalo en el informe";
 "dongle " = "receptor ";
 "cable " = "cable ";
 "Connected: " = "Conectado: ";
@@ -107,12 +126,13 @@
 "Macro \"%@\" will be removed from the mouse, and buttons using it go back to their normal action on all profiles." = "La macro \"%@\" se eliminará del ratón y los botones que la usen volverán a su acción normal en todos los perfiles.";
 "Macros" = "Macros";
 "New macro" = "Nueva macro";
-"Done" = "Listo";
+"Done" = "Aceptar";
 "Macros on untested mice are view-only for now" = "Las macros de los ratones no probados son por ahora de solo lectura";
 "Retry" = "Reintentar";
 "No macros on the mouse" = "No hay macros en el ratón";
 "Reading the mouse…" = "Leyendo el ratón…";
 "#%@ · " = "n.º %@ · ";
+"%@ step" = "%@ paso";
 "%@ steps" = "%@ pasos";
 "Edit" = "Editar";
 "Name" = "Nombre";
@@ -137,7 +157,7 @@
 "Delete steps" = "Eliminar pasos";
 "At most %@ steps" = "Como máximo %@ pasos";
 "This key cannot be recorded" = "Esta tecla no se puede grabar";
-"Settings" = "Configuración";
+"Settings" = "Ajustes";
 
 /* UI/MenuBarApp.swift */
 "Mouse" = "Ratón";
@@ -163,16 +183,16 @@
 "Applying…" = "Aplicando…";
 "View-only: untested mouse" = "Solo lectura: ratón no probado";
 "Profile" = "Perfil";
-"stage" = "paso";
+"stage" = "nivel";
 "Custom…" = "Personalizado…";
-"Off##menu" = "Apagada";
-"Steady" = "Fija";
+"Off##menu" = "Apagado";
+"Steady" = "Fijo";
 "Breathing" = "Respiración";
 "LED" = "LED";
 "Minimum" = "Mínimo";
 "Brightness" = "Brillo";
 "Settings not read" = "Ajustes no leídos";
-"Settings…" = "Configuración…";
+"Settings…" = "Ajustes…";
 "Refresh" = "Actualizar";
 "System" = "Sistema";
 "Language" = "Idioma";
@@ -211,11 +231,11 @@
 "Record…" = "Grabar…";
 "Times per press" = "Veces por pulsación";
 "Assign" = "Asignar";
-"DPI steps" = "Pasos de DPI";
-"Make this step active" = "Activar este paso";
-"Step" = "Paso";
-"Remove step" = "Eliminar paso";
-"Add step##dpi" = "Añadir paso";
+"DPI steps" = "Niveles de DPI";
+"Make this step active" = "Activar este nivel";
+"Step" = "Nivel";
+"Remove step" = "Eliminar nivel";
+"Add step##dpi" = "Añadir nivel";
 "Lift-off distance" = "Despegue (LOD)";
 "Off" = "Apagado";
 "Colour shows charge" = "El color indica la carga";
@@ -226,10 +246,10 @@
 "Connection status" = "Estado de conexión";
 "Battery warning only" = "Solo aviso de batería";
 "Sleep after" = "Reposo tras";
-"Power saving at" = "Ahorro de energía";
+"Power saving at" = "Ahorro de energía al";
 "Wheel click" = "Clic de la rueda";
-"Side rear" = "Lado trasero";
-"Side front" = "Lado delantero";
-"Right side rear" = "Lado derecho trasero";
-"Right side front" = "Lado derecho delantero";
+"Side rear" = "Lateral trasero";
+"Side front" = "Lateral delantero";
+"Right side rear" = "Lateral derecho trasero";
+"Right side front" = "Lateral derecho delantero";
 "DPI button" = "Botón DPI";

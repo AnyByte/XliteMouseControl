@@ -12,6 +12,7 @@ let hidJobs = DispatchGroup()
 func logLine(_ msg: String) {
     let url = logFileURL()
     let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")   // the log reads the same in every language
     f.dateFormat = "yyyy-MM-dd HH:mm:ss"
     let line = "\(f.string(from: Date())) \(msg)\n"
     if let h = try? FileHandle(forWritingTo: url) {
@@ -428,7 +429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if brightnessRestored { self.model.outsideChange() }
                     self.updatedAt = Date()
                     self.render()
-                    if !self.visible { logLine("shown: \(b.percent.map { "\($0)%" } ?? b.name) (\(quick ? "probe" : "poll"))") }
+                    if !self.visible { logLine("shown: \(b.percent.map { "\($0)%" } ?? b.link.englishName) (\(quick ? "probe" : "poll"))") }
                     self.visible = true
                     self.schedule(Self.visibleInterval)
                 case .failure(let e):
@@ -436,10 +437,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     // failed poll is not proof of sleep: hide on the second in a row (~1 min later).
                     self.failures += 1
                     if self.visible && self.failures < 2 {
-                        logLine("poll failed once: \(e.text)")
+                        logLine("poll failed once: \(e.englishText)")
                         self.schedule(Self.visibleInterval)
                     } else {
-                        if self.visible { logLine("hidden: \(e.text) (\(quick ? "probe" : "poll"))") }
+                        if self.visible { logLine("hidden: \(e.englishText) (\(quick ? "probe" : "poll"))") }
                         self.hide()
                     }
                 }
@@ -492,8 +493,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         if let e = pickError {
             pickErrorShown = true
+            // The error continues the sentence: its first letter goes lower case, except in the languages where it
+            // must not (German nouns) or has no case.
             let t = e.text
-            let line = disabled(L("Could not apply the setting: ") + t.prefix(1).lowercased() + t.dropFirst())
+            let tail = [.en, .ru, .fr, .es].contains(lang) ? t.prefix(1).lowercased() + t.dropFirst() : t
+            let line = disabled(L("Could not apply the setting: ") + tail)
             line.attributedTitle = NSAttributedString(string: line.title, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)])
             menu.addItem(line)
             menu.addItem(disabled(L("Move the mouse and try again")))
@@ -669,7 +673,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.model.outsideChange()
                     self.refresh(quick: false)   // e.g. LED just turned on: paint the charge colour
                 case .failure(let e):
-                    logLine("menu pick failed: \(e.text)")
+                    logLine("menu pick failed: \(e.englishText)")
                     self.pickError = e
                     self.pickErrorShown = false
                     self.invalidateSettings()   // re-read on the next refresh, the state is unknown

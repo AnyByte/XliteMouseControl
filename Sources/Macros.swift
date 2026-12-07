@@ -109,13 +109,15 @@ func macroModifierText(_ m: UInt8) -> String {
     (m & 0x11 != 0 ? "⌃" : "") + (m & 0x44 != 0 ? "⌥" : "") + (m & 0x22 != 0 ? "⇧" : "") + (m & 0x88 != 0 ? "⌘" : "")
 }
 
-func macroEventText(_ e: MacroEvent) -> String {
+/// `language`: nil is the UI language; the CLI passes `.en`.
+func macroEventText(_ e: MacroEvent, language: Lang? = nil) -> String {
+    func L(_ key: String, context: String? = nil, _ args: CVarArg...) -> String { localized(key, context: context, args, language: language) }   // shadows the global L
     func hex(_ b: [UInt8]) -> String { b.map { String(format: "%02x", $0) }.joined(separator: " ") }
     switch e {
     case .mouse(let down, let b):
         let name = mouseButtonNames.first { $0.mask == b }.map { L($0.en) } ?? "\(b)"
         return L("Mouse: %@ button ", name) + (down ? L("down") : L("up"))
-    case .key(let down, let u): return L("Key ") + hidName(u) + (down ? L(" down", context: "key") : L(" up", context: "key"))
+    case .key(let down, let u): return L("Key ") + hidName(u, language: language) + (down ? L(" down", context: "key") : L(" up", context: "key"))
     case .modifier(let down, let m): return L("Modifier ") + macroModifierText(m) + (down ? L(" down", context: "modifier") : L(" up", context: "modifier"))
     case .wheel(let up): return up ? L("Scroll up") : L("Scroll down")
     case .delay(let ms): return L("Delay ") + "\(ms) " + L("ms")
@@ -249,7 +251,8 @@ func readMacroRaw(_ d: Dongle, id: UInt16) -> Result<(name: String, data: [UInt8
     return .success((decodeMacroName(nameBytes), data))
 }
 
-func listMacros(_ d: Dongle) -> Result<[Macro], HIDError> {
+/// `language`: of the name given to an unreadable macro (nil: the UI language; the CLI passes `.en`).
+func listMacros(_ d: Dongle, language: Lang? = nil) -> Result<[Macro], HIDError> {
     switch listMacroIDs(d) {
     case .failure(let e): return .failure(e)
     case .success(let ids):
@@ -257,7 +260,7 @@ func listMacros(_ d: Dongle) -> Result<[Macro], HIDError> {
         for id in ids {
             switch readMacroRaw(d, id: id) {
             case .failure(.badValue):   // one odd macro must not hide the others (or its own Delete)
-                out.append(Macro(id: id, name: L("Macro %@ (unreadable)", id), events: [], unreadable: true))
+                out.append(Macro(id: id, name: localized("Macro %@ (unreadable)", context: nil, [id], language: language), events: [], unreadable: true))
             case .failure(let e): return .failure(e)
             case .success(let m): out.append(Macro(id: id, name: m.name, events: decodeMacro(m.data)))
             }

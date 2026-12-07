@@ -223,11 +223,7 @@ struct SettingsView: View {
             if m.link?.model?.tested == false && m.hasSnapshot {
                 Button(L("Restore saved settings")) {
                     m.notice = nil
-                    m.restore { failed, err in
-                        if let err { m.notice = err.text }
-                        else if let f = failed, !f.isEmpty { m.notice = L("Still differs: ") + f.joined(separator: ", ") }
-                        else { m.notice = L("Settings restored") }
-                    }
+                    m.restore { failed, err in m.showRestoreResult(failed: failed, error: err) }
                 }
                 .modifier(GlassButton())
                 .disabled(!m.canWrite)

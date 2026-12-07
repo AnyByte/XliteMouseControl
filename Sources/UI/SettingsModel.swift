@@ -264,6 +264,21 @@ final class SettingsModel: ObservableObject {
         noticeIsMouseChange = true
     }
 
+    /// The language changed: the "different mouse" notice shows in the new one.
+    func relocalizeNotice() {
+        if noticeIsMouseChange { showMouseChangedNotice() }
+    }
+
+    /// The result line of "Restore saved settings": `failed` the items that still differ (empty: restored), or the
+    /// error. A refusal for another mouse is the "different mouse" notice (a flag: it follows the language and goes with
+    /// the next write or the window opening), not a plain text.
+    func showRestoreResult(failed: [String]?, error: HIDError?) {
+        if case .mouseChanged? = error { showMouseChangedNotice() }
+        else if let error { notice = error.text }
+        else if let f = failed, !f.isEmpty { notice = L("Still differs: ") + f.joined(separator: ", ") }
+        else { notice = L("Settings restored") }
+    }
+
     /// A write of this window was refused because another mouse answers: say so, forget the old mouse's data, read the new one.
     private func mouseChangedRefusal() {
         showMouseChangedNotice()

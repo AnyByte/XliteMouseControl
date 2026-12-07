@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Checks the localization tables against the keys used in Sources/ (run by build.sh before compiling).
 
-Keys are the English texts: `L("text")`, `L("text", context: "ctx")` (table key "text##ctx"), and the `en:` fields of the
-button name tables, which are shown through `L(x.en)`. Fails (exit 1) when
+Keys are the English texts: `L("text")`, `L("text", context: "ctx")` (table key "text##ctx"), a literal key passed straight
+to `localized("text", context: nil | "ctx", [args])` / `localizedPlural("one", "other", count: n)`, and the `en:` fields of the
+button name tables, which are shown through `L(x.en)`. Comments (// and /* */) in the Swift files and the tables are ignored. Fails (exit 1) when
   - a key used in the code is missing from a non-English table, or a table has a key the code does not use;
   - a translation has other format specifiers than its key (%@, %1$@ ...; %% counts too);
   - `L(` is called with a first argument that is not a string literal, other than the table fields listed below;
@@ -89,9 +90,48 @@ def ws(s, i):
     return i
 
 
+def strip_comments(s, swift=True):
+    """The text with // and /* */ comments blanked out (same length, newlines kept, so positions and line numbers hold).
+    Comment markers inside string literals are text."""
+    out, i, n = [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == '"':
+            if swift:
+                j, _, _ = parse_lit(s, i)
+            else:   # a .strings value: no interpolation, backslash escapes only
+                j = i + 1
+                while s[j] != '"':
+                    j += 2 if s[j] == '\\' else 1
+                j += 1
+            out.append(s[i:j])
+            i = j
+        elif s.startswith('//', i):
+            j = s.find('\n', i)
+            j = n if j < 0 else j
+            out.append(' ' * (j - i))
+            i = j
+        elif s.startswith('/*', i):
+            depth, j = 1, i + 2
+            while depth and j < n:
+                if s.startswith('/*', j):
+                    depth, j = depth + 1, j + 2
+                elif s.startswith('*/', j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            out.append(re.sub(r'[^\n]', ' ', s[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return ''.join(out)
+
+
 def skip_arg_text(s, i):
-    """From i inside a call, to the `)` that closes it. Returns (index of that `)`, number of top-level arguments)."""
-    depth, commas, nonempty = 0, 0, False
+    """From i inside a call (or array), to the `)` / `]` that closes it. Returns (index of that bracket, number of
+    top-level arguments; a trailing comma does not add one)."""
+    depth, count, nonempty = 0, 0, False
     while True:
         c = s[i]
         if c == '"':
@@ -100,12 +140,14 @@ def skip_arg_text(s, i):
             continue
         if c in '([{':
             depth += 1
+            nonempty = True
         elif c in ')]}':
             if depth == 0:
-                return i, (commas + 1 if nonempty else 0)
+                return i, count + (1 if nonempty else 0)
             depth -= 1
         elif c == ',' and depth == 0:
-            commas += 1
+            count += 1 if nonempty else 0
+            nonempty = False
         elif c not in ' \t\r\n':
             nonempty = True
         i += 1
@@ -118,18 +160,23 @@ for path in sorted(glob.glob(ROOT + '/Sources/*.swift') + glob.glob(ROOT + '/Sou
     rel = os.path.relpath(path, ROOT)
     if rel == 'Sources/Language.swift':
         continue
-    s = open(path, encoding='utf-8').read()
+    s = strip_comments(open(path, encoding='utf-8').read())
 
     def where(pos):
         return '%s:%d' % (rel, s.count('\n', 0, pos) + 1)
 
-    for m in re.finditer(r'(?<![A-Za-z0-9_.])(?<!func )L(p?)\(', s):
-        plural = m.group(1) == 'p'
-        i = m.end()
-        if s[i] != '"':
-            if not TABLE_FIELD_CALLS.match(s, m.start()):
-                errors.append('%s: L( with a non-literal first argument: %s' % (where(m.start()), s[m.start():m.start() + 40].split('\n')[0]))
+    # L("key"), Lp("one", "other", count: n) and the functions behind them with a literal key: localized("key",
+    # context: nil | "ctx", [args]) and localizedPlural("one", "other", count: n). A `func L(` declaration is no call.
+    for m in re.finditer(r'(?<![A-Za-z0-9_.])(L(p?)|localized(Plural)?)\s*\(', s):
+        if re.search(r'\bfunc\s+$', s[:m.start()]):
             continue
+        direct = m.group(1).startswith('localized')   # called with a context and an argument array
+        plural = bool(m.group(2) or m.group(3))
+        i = ws(s, m.end())
+        if s[i] != '"':
+            if not direct and not TABLE_FIELD_CALLS.match(s, m.start()):
+                errors.append('%s: L( with a non-literal first argument: %s' % (where(m.start()), s[m.start():m.start() + 40].split('\n')[0]))
+            continue   # localized(key, ...) with a variable is the helper's own plumbing
         e, raw, interp = parse_lit(s, i)
         if interp:
             errors.append('%s: interpolation inside an L key (use %%@ and pass the value): "%s"' % (where(m.start()), raw))
@@ -139,6 +186,8 @@ for path in sorted(glob.glob(ROOT + '/Sources/*.swift') + glob.glob(ROOT + '/Sou
         if plural:
             # Lp("one", "other", count: n)
             if not s.startswith(',', j) or s[ws(s, j + 1)] != '"':
+                if direct:
+                    continue   # localizedPlural(one, variable, ...): the helper's own plumbing
                 errors.append('%s: Lp needs two literal keys' % where(m.start()))
                 continue
             k = ws(s, j + 1)
@@ -148,29 +197,40 @@ for path in sorted(glob.glob(ROOT + '/Sources/*.swift') + glob.glob(ROOT + '/Sou
                 continue
             other = decode(raw2)
             k = ws(s, e2)
-            if not s.startswith(', count:', k):
+            if not re.match(r',\s*count:', s[k:]):
                 errors.append('%s: Lp(one, other, count: n) expected' % where(m.start()))
                 continue
-            _, nargs = skip_arg_text(s, k + 1)   # the "count: n" argument counts as one
+            nargs = 1   # the count is the one argument (`language:` and the like are not format arguments)
             used.setdefault(key, where(m.start()))
             used.setdefault(other, where(m.start()))
             used_few.setdefault(other + '##few', where(m.start()))
             calls.append((key, nargs, where(m.start())))
             calls.append((other, nargs, where(m.start())))
             continue
-        if s.startswith(', context:', j):
-            j = ws(s, j + len(', context:'))
-            if s[j] != '"':
+        ctx = re.match(r',\s*context:\s*', s[j:])
+        if ctx:
+            j = ws(s, j + ctx.end())
+            if s.startswith('nil', j) and direct:
+                j = ws(s, j + 3)
+            elif s[j] != '"':
                 errors.append('%s: context is not a literal' % where(m.start()))
                 continue
-            e, craw, cinterp = parse_lit(s, j)
-            if cinterp:
-                errors.append('%s: context is not plain text' % where(m.start()))
-                continue
-            key += '##' + decode(craw)
-            j = ws(s, e)
+            else:
+                e, craw, cinterp = parse_lit(s, j)
+                if cinterp:
+                    errors.append('%s: context is not plain text' % where(m.start()))
+                    continue
+                key += '##' + decode(craw)
+                j = ws(s, e)
         used.setdefault(key, where(m.start()))
-        _, nargs = skip_arg_text(s, j + 1 if s[j] == ',' else j)   # j is at the `,` before the first argument or at the closing `)`
+        if direct:   # , [args])
+            ab = re.match(r',\s*\[', s[j:])
+            if not ab:
+                errors.append('%s: localized( with a literal key: the arguments are not an array literal' % where(m.start()))
+                continue
+            _, nargs = skip_arg_text(s, j + ab.end())
+        else:
+            _, nargs = skip_arg_text(s, j + 1 if s[j] == ',' else j)   # j is at the `,` before the first argument or at the closing `)`
         calls.append((key, nargs, where(m.start())))
 
     if rel in TABLE_FILES:
@@ -247,7 +307,9 @@ for t in tables:
     if lint.returncode != 0:
         errors.append('%s: plutil -lint failed: %s' % (lang, lint.stdout.strip() + lint.stderr.strip()))
         continue
-    raw_keys = re.findall(r'^\s*"((?:[^"\\]|\\.)*)"\s*=', open(t, encoding='utf-8').read(), re.M)
+    # every "key" = "value"; entry of the file, wherever it stands on its line (comments blanked out first)
+    raw_keys = re.findall(r'"((?:[^"\\]|\\.)*)"\s*=\s*"(?:[^"\\]|\\.)*"\s*;',
+                          strip_comments(open(t, encoding='utf-8').read(), swift=False))
     for dup in sorted({k for k in raw_keys if raw_keys.count(k) > 1}):
         errors.append('%s: key twice in the table (the last one would win): "%s"' % (lang, dup))
     conv = subprocess.run(['plutil', '-convert', 'json', '-o', '-', t], capture_output=True, text=True)
@@ -267,6 +329,8 @@ for t in tables:
         if lang == 'ru' and key in used_few:
             if specifiers(key) != specifiers(value):
                 errors.append('ru: format specifiers differ for "%s"' % key)
+            elif specifiers(key)[0] and (stray_percent(key) or stray_percent(value)):
+                errors.append('ru: a lone %% in a formatted text, write %%%%: "%s"' % key)
             continue
         if key not in used:
             errors.append('%s: key not used in the code: "%s"' % (lang, key))

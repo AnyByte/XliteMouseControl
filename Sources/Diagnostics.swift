@@ -51,6 +51,16 @@ func logTail(_ text: String, _ n: Int) -> [String] {
     Array(text.split(separator: "\n").map(String.init).filter { !$0.isEmpty }.suffix(n))
 }
 
+/// "macOS 27.2.1 (26B131)": `operatingSystemVersionString` is localized once the bundle has lprojs, so it is built here.
+func osVersionLine() -> String {
+    let v = ProcessInfo.processInfo.operatingSystemVersion
+    var size = 0
+    sysctlbyname("kern.osversion", nil, &size, nil, 0)
+    var buf = [CChar](repeating: 0, count: max(size, 1))
+    let build = sysctlbyname("kern.osversion", &buf, &size, nil, 0) == 0 ? String(cString: buf) : ""
+    return "macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" + (build.isEmpty ? "" : " (\(build))")
+}
+
 /// The report's language line: the UI language in use and the setting behind it ("language: ko (setting: system)"). The
 /// rest of the report and the log are English whatever it says.
 func languageLine() -> String { "language: \(lang.rawValue) (setting: \(languageSetting()))" }
@@ -72,7 +82,7 @@ func logFileURL() -> URL { FileManager.default.homeDirectoryForCurrentUser.appen
 /// Diagnostics of the connected mouse. Runs on the HID queue. Reads only; never the serial (01/8F).
 func collectDiagnostics() -> String {
     let header = ["XliteMouseControl \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")",
-                  "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+                  osVersionLine(),
                   languageLine()]
     let mouse = retrying(3) { withDongle(once: true) { d, _ -> Result<[String], HIDError> in
         let l = d.link

@@ -182,10 +182,12 @@ func modelSelfTest() -> Bool {
     return failed == 0
 }
 
-func printMacro(_ m: Macro) {
-    print("macro \(m.id) \"\(m.name)\" (\(encodeMacro(m.events).count) bytes, \(m.events.count) steps)")
-    for e in m.events { print("   \(macroEventText(e))") }
+/// The `--macros` text of one macro: English whatever the UI language is.
+func macroLines(_ m: Macro) -> [String] {
+    ["macro \(m.id) \"\(m.name)\" (\(encodeMacro(m.events).count) bytes, \(m.events.count) steps)"]
+        + m.events.map { "   \(macroEventText($0, language: .en))" }
 }
+func printMacro(_ m: Macro) { macroLines(m).forEach { print($0) } }
 
 /// `--macro-bind-test`: binds a throwaway macro to button 04 of profile 5 (never the active profile) in the three
 /// modes, re-saves the macro while it is bound "run 3 times" (the id must move and the binding follow it, the old
@@ -193,7 +195,7 @@ func printMacro(_ m: Macro) {
 /// A test run cut short (the mouse fell asleep, the process was killed) can leave its "XB test" macro behind, which
 /// blocks the next run's save of the same name: delete such leftovers first.
 func deleteLeftoverTestMacros(_ d: Dongle) -> Bool {
-    guard case .success(let found) = listMacros(d) else { print("cannot list macros"); return false }
+    guard case .success(let found) = listMacros(d, language: .en) else { print("cannot list macros"); return false }
     for old in found where old.name == "XB test" {
         guard case .success = deleteMacro(d, id: old.id) else { print("cannot delete the leftover test macro \(old.id)"); return false }
         print("deleted leftover test macro \(old.id)")
@@ -203,15 +205,15 @@ func deleteLeftoverTestMacros(_ d: Dongle) -> Bool {
 
 func macroBindTest() -> Bool {
     let profile: UInt8 = 5, button: UInt8 = 0x04
-    let r = withDongle(once: true) { d, name -> Result<Bool, HIDError> in
-        print("mouse: \(name)")
+    let r = withDongle(once: true) { d, _ -> Result<Bool, HIDError> in
+        print("mouse: \(d.link.englishName)")
         guard case .success(let active) = readActiveProfile(d), active != profile else { print("profile 5 is active or unreadable, not touching it"); return .success(false) }
         // First: a leftover bound to this button (a cut run) is unbound by its delete, and `before` must not name it.
         guard deleteLeftoverTestMacros(d) else { return .success(false) }
         guard case .success(let orig) = d.readButton(button, profile: profile), orig[7] == button else { return .failure(.noAnswer) }
         let before = [orig[8], orig[9], orig[10], orig[11]]
         print("profile \(profile) button 04 before: \(before.map { String(format: "%02x", $0) }.joined(separator: " "))")
-        guard case .success(let existing) = listMacros(d) else { return .failure(.noAnswer) }
+        guard case .success(let existing) = listMacros(d, language: .en) else { return .failure(.noAnswer) }
         guard case .success(let saved) = saveMacroOnMouse(d, Macro(id: 0, name: "XB test", events: [.wheel(up: false), .delay(ms: 10)]), existing: existing, progress: nil) else {
             print("could not create the test macro"); return .success(false)
         }
@@ -228,7 +230,7 @@ func macroBindTest() -> Bool {
             print("bound \(want.map { String(format: "%02x", $0) }.joined(separator: " ")) -> read back \(got.map { String(format: "%02x", $0) }.joined(separator: " ")) \(good ? "ok" : "MISMATCH")")
             ok = ok && good
         }
-        if ok, case .success(let list) = listMacros(d) {
+        if ok, case .success(let list) = listMacros(d, language: .en) {
             // Re-save while bound: new id, the binding follows it (mode and count kept), the old id is gone.
             var edit = saved.macro
             edit.events = [.wheel(up: false), .delay(ms: 20)]
@@ -258,7 +260,7 @@ func macroBindTest() -> Bool {
         for id in now where !existing.contains(where: { $0.id == id }) {
             guard case .success = deleteMacro(d, id: id) else { print("delete \(id) failed"); return .success(false) }
         }
-        guard case .success(let after) = listMacros(d) else { return .success(false) }
+        guard case .success(let after) = listMacros(d, language: .en) else { return .success(false) }
         print("after delete: ids \(after.map { Int($0.id) })")
         return .success(ok && after == existing)
     }
@@ -272,10 +274,10 @@ func macroBindTest() -> Bool {
 /// delay (it moves to a new id, the old one is deleted), read back, delete, list. Stops at the first mismatch
 /// and still deletes every macro the test made.
 func macroTestWrite() -> Bool {
-    let r = withDongle(once: true) { d, name -> Result<Bool, HIDError> in
-        print("mouse: \(name)")
+    let r = withDongle(once: true) { d, _ -> Result<Bool, HIDError> in
+        print("mouse: \(d.link.englishName)")
         guard deleteLeftoverTestMacros(d) else { return .success(false) }
-        guard case .success(let before) = listMacros(d) else { print("cannot list macros"); return .failure(.noAnswer) }
+        guard case .success(let before) = listMacros(d, language: .en) else { print("cannot list macros"); return .failure(.noAnswer) }
         print("before: ids \(before.map { Int($0.id) })")
         func cleanup() {
             guard case .success(let now) = listMacroIDs(d) else { print("cleanup: cannot list macros"); return }
@@ -286,13 +288,13 @@ func macroTestWrite() -> Bool {
             print("first save failed")
             // the failed save deleted its partial macro; make sure nothing of ours is left
             cleanup()
-            if case .success(let now) = listMacros(d) { print("after failure: ids \(now.map { Int($0.id) })") }
+            if case .success(let now) = listMacros(d, language: .en) { print("after failure: ids \(now.map { Int($0.id) })") }
             return .success(false)
         }
         let id = saved.macro.id
         print("saved id \(id) (name delay \(macroNameDelay) s)")
-        guard case .success(let a) = listMacros(d), let got = a.first(where: { $0.id == id }) else { print("read back: not listed"); cleanup(); return .success(false) }
-        print("read back 1: \"\(got.name)\" \(got.events.map(macroEventText))")
+        guard case .success(let a) = listMacros(d, language: .en), let got = a.first(where: { $0.id == id }) else { print("read back: not listed"); cleanup(); return .success(false) }
+        print("read back 1: \"\(got.name)\" \(got.events.map { macroEventText($0, language: .en) })")
         var ok = got == saved.macro && got.events == test.events
         if !ok { print("MISMATCH after first save"); cleanup(); return .success(false) }
         var second = got
@@ -301,11 +303,11 @@ func macroTestWrite() -> Bool {
         let id2 = again.macro.id
         print("saved again, id \(id) -> \(id2), old copy left: \(again.oldLeft)")
         ok = id2 != id && !again.oldLeft
-        guard case .success(let b) = listMacros(d), let got2 = b.first(where: { $0.id == id2 }) else { print("read back 2: not listed"); cleanup(); return .success(false) }
-        print("read back 2: \"\(got2.name)\" \(got2.events.map(macroEventText)), ids \(b.map { Int($0.id) })")
+        guard case .success(let b) = listMacros(d, language: .en), let got2 = b.first(where: { $0.id == id2 }) else { print("read back 2: not listed"); cleanup(); return .success(false) }
+        print("read back 2: \"\(got2.name)\" \(got2.events.map { macroEventText($0, language: .en) }), ids \(b.map { Int($0.id) })")
         ok = ok && got2.events == [.wheel(up: false), .delay(ms: 20)] && got2.name == "XB test" && !b.contains { $0.id == id }
         guard case .success = deleteMacro(d, id: id2) else { print("delete failed"); cleanup(); return .success(false) }
-        guard case .success(let after) = listMacros(d) else { return .success(false) }
+        guard case .success(let after) = listMacros(d, language: .en) else { return .success(false) }
         print("after delete: ids \(after.map { Int($0.id) })")
         ok = ok && after == before
         return .success(ok)
@@ -324,7 +326,7 @@ func cli() -> Never {
     if args.contains("--model-selftest") { exit(modelSelfTest() ? 0 : 1) }
     if args.contains("--l10n-selftest") { exit(l10nSelfTest() ? 0 : 1) }
     if args.contains("--macros") {
-        switch retrying(3, { withDongle { d, _ in listMacros(d) } }) {
+        switch retrying(3, { withDongle { d, _ in listMacros(d, language: .en) } }) {
         case .success(let list):
             print("macros on the mouse: \(list.count)")
             list.forEach(printMacro)
@@ -445,12 +447,13 @@ func l10nSelfTest() -> Bool {
     check(localized("%1$@ / %2$@ steps", context: nil, ["3", "5"], language: .ru) == "3 / 5 шагов", "two positional arguments in ru")
     check(localized("%1$@ to %2$@, step %3$@", context: nil, [100, 8000, 2], language: .ru) == "От 100 до 8000, шаг 2", "three arguments (Int) in ru")
     check(localized("%@ steps", context: nil, [7], language: .en) == "7 steps", "an Int argument")
-    check(localized("Battery %@%%", context: nil, ["90"], language: .en) == "Battery 90%", "%% is a literal percent sign in a formatted text")
-    check(localized("90 %", context: nil, [], language: .en) == "90 %", "a text without arguments is never formatted")
+    let pctKey = "Battery %@%%", plainPctKey = "90 %", missingKey = "No such key in any table"   // variables: test texts that belong in no table
+    check(localized(pctKey, context: nil, ["90"], language: .en) == "Battery 90%", "%% is a literal percent sign in a formatted text")
+    check(localized(plainPctKey, context: nil, [], language: .en) == "90 %", "a text without arguments is never formatted")
     check(localized("Edit", context: "menu", [], language: .en) == "Edit", "context: English returns the text before ##")
     check(localized("Edit", context: "menu", [], language: .ru) == "Правка" && localized("Edit", context: nil, [], language: .ru) == "Изменить",
           "context: the same English text, two ru texts")
-    check(localized("No such key in any table", context: nil, [], language: .ru) == "No such key in any table", "a missing key falls back to English")
+    check(localized(missingKey, context: nil, [], language: .ru) == missingKey, "a missing key falls back to English")
     check(systemLang(["ru-RU"]) == .ru, "system [ru-RU] -> ru")
     check(systemLang(["zh-Hant-TW"]) == .en, "system [zh-Hant-TW] -> en (Apple's matching treats Traditional and Simplified as different)")
     check(systemLang(["zh-Hans-CN"]) == .zhHans, "system [zh-Hans-CN] -> zh-Hans")
@@ -481,26 +484,47 @@ func l10nSelfTest() -> Bool {
     // A table that does not load: English entirely.
     check(loadLanguage(.ru).0 == .ru && loadLanguage(.ru, bundle: Bundle(path: "/tmp")!).0 == .en && loadLanguage(.ru, bundle: Bundle(path: "/tmp")!).1.isEmpty, "a language without a table falls back to English")
     // Diagnostics, the log and the CLI stay English whatever the UI language is.
-    let savedSetting = UserDefaults.standard.string(forKey: "language")
-    setLang(.ko)
-    defer { if let s = savedSetting { setLang(Lang(rawValue: s)) } else { setLang(nil); UserDefaults.standard.removeObject(forKey: "language") } }
+    setLangTransient(.ko)   // this process only: the "language" default is never written by a self-test
     check(lang == .ko && HIDError.asleep.text != HIDError.asleep.englishText && HIDError.asleep.englishText == "Mouse is asleep", "ko UI: the error text is Korean, its English form is Mouse is asleep")
     check(HIDError.macroCopyLeft(7).englishText.hasPrefix("Saving failed, and an unfinished copy (#7)"), "English error text keeps its argument")
     let koDiag = diagnosticsText(header: ["app 9.9", languageLine()], mouse: .failure(.asleep), log: ["l1"])
-    check(koDiag.contains("mouse: no answer (Mouse is asleep)") && koDiag.contains("language: ko (setting: ko)") && !koDiag.contains(HIDError.asleep.text), "diagnostics under ko: English reason and the language line")
+    check(koDiag.contains("mouse: no answer (Mouse is asleep)") && koDiag.contains("language: ko (setting: ") && !koDiag.contains(HIDError.asleep.text), "diagnostics under ko: English reason and the language line")
     var koSettings = Settings(); koSettings.dpi = [1, 1, 1, 0x90, 0x01, 0x90, 0x01] + [UInt8](repeating: 0, count: 25); koSettings.lodTenths = 7; koSettings.polling = 0x01
     let koLines = settingsLines(koSettings, identify(linkPID: 0x3401, reportedPID: 0)).joined(separator: "\n")
     check(koLines.contains("LOD 0.7 mm") && koLines.contains("polling 125 Hz"), "settings lines under ko: English units and decimal point")
     check(identify(linkPID: 0x5402, reportedPID: 0).englishName == "Pulsar (unknown model)" && identify(linkPID: 0x5402, reportedPID: 0).name != "Pulsar (unknown model)", "unknown model: Korean name in the UI, English in the log")
     check(macroSummary([.mouse(down: true, button: 1), .mouse(down: false, button: 1)]) == "왼쪽 클릭", "macro summary under ko: natural word order")
+    check(macroLines(Macro(id: 3, name: "m", events: [.mouse(down: true, button: 1), .key(down: true, usage: 0x2c), .wheel(up: true)])) == ["macro 3 \"m\" (6 bytes, 3 steps)", "   Mouse: left button down", "   Key Space down", "   Scroll up"],
+          "CLI macro lines under ko: English")
+    check(macroEventText(.delay(ms: 40), language: .en) == "Delay 40 ms" && macroEventText(.delay(ms: 40)) != "Delay 40 ms", "macro step text: English with .en, Korean otherwise")
     let notice = SettingsModel(queue: DispatchQueue(label: "xmc-selftest-notice"))
     notice.showMouseChangedNotice()
     check(notice.notice == HIDError.mouseChanged.text, "mouse-change notice shown (ko)")
-    setLang(.de)
+    setLangTransient(.de)
+    notice.relocalizeNotice()
+    check(notice.notice == HIDError.mouseChanged.text && notice.notice != HIDError.mouseChanged.englishText, "mouse-change notice follows a language switch (de)")
     notice.clearMouseNotice()
-    check(notice.notice == nil, "mouse-change notice clears after a language switch (flag, not text)")
+    check(notice.notice == nil, "mouse-change notice clears (next write, window opening) after a language switch (flag, not text)")
     notice.showMouseChangedNotice(); notice.notice = "Settings restored"; notice.clearMouseNotice()
     check(notice.notice == "Settings restored", "a restore result is not taken for the mouse-change notice")
+    notice.notice = nil
+    notice.showRestoreResult(failed: nil, error: .mouseChanged)
+    check(notice.notice == HIDError.mouseChanged.text, "restore refused for another mouse: the mouse-change notice")
+    setLangTransient(.fr)
+    notice.relocalizeNotice()
+    check(notice.notice == HIDError.mouseChanged.text, "restore refusal notice follows a language switch (fr)")
+    notice.clearMouseNotice()
+    check(notice.notice == nil, "restore refusal notice goes with the next write or the window opening")
+    notice.showRestoreResult(failed: ["x"], error: nil)
+    check(notice.notice == L("Still differs: ") + "x", "restore result: still differs")
+    notice.showRestoreResult(failed: nil, error: .asleep)
+    notice.clearMouseNotice()
+    check(notice.notice == HIDError.asleep.text, "another restore error stays until the next restore")
+    // A Russian plural without its few text falls back to the many form; form and lookup come from one language.
+    setLangTransient(.ru)
+    let manyKey = "More than %@ steps"   // a ru text without a ##few form
+    check(localizedPlural("%@ step", manyKey, count: 3) == localized(manyKey, context: nil, [3]) && localizedPlural("%@ step", manyKey, count: 3) != "More than 3 steps"
+          && localizedPlural("%@ step", "%@ steps", count: 3) == "3 шага", "plural few: its own text, else the Russian many form (not English)")
     print(failed == 0 ? "PASS" : "FAILED: \(failed)")
     return failed == 0
 }

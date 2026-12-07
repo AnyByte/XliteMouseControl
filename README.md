@@ -128,11 +128,14 @@ with Xcode 26+ and the output is committed, so builds do not need a new Xcode.
 ## 🌐 Translations
 
 English and Russian are written by hand. The other six (简体中文, 日本語, 한국어, Français, Español, Deutsch) are machine
-translations that use Pulsar Fusion's own terms for the mouse settings, so they may read oddly in places. Corrections
+translations, not made by native speakers, that use Pulsar Fusion's own terms for the mouse settings, so
+they may read oddly in places. Korean and Japanese in particular would benefit from a native speaker's pass. Corrections
 are welcome as pull requests to `Resources/<lang>.lproj/Localizable.strings`: the English text is the key, and the
 build checks the keys and placeholders.
 
 ## ⌨️ Command line
+
+The command line is for scripts and bug reports, so its output (and `--diagnostics` and the log) is always English, whatever the app's language is.
 
 ```sh
 XliteMouseControl.app/Contents/MacOS/XliteMouseControl --once            # battery level

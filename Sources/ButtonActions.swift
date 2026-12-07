@@ -86,14 +86,14 @@ let hidFromKeyCode: [UInt16: UInt8] = {
 }()
 
 /// HID usage -> text of the key on a Mac keyboard.
-func hidName(_ u: UInt8) -> String {
+func hidName(_ u: UInt8, language: Lang? = nil) -> String {
     switch u {
     case 0x04...0x1d: return String(UnicodeScalar(UInt8(65) + (u - 0x04)))
     case 0x1e...0x26: return String(u - 0x1e + 1)
     case 0x27: return "0"
     case 0x3a...0x45: return "F\(u - 0x3a + 1)"
     default:
-        let names: [UInt8: String] = [0x28: "↩", 0x29: "⎋", 0x2a: "⌫", 0x2b: "⇥", 0x2c: L("Space"), 0x2d: "-", 0x2e: "=",
+        let names: [UInt8: String] = [0x28: "↩", 0x29: "⎋", 0x2a: "⌫", 0x2b: "⇥", 0x2c: localized("Space", context: nil, [], language: language), 0x2d: "-", 0x2e: "=",
             0x2f: "[", 0x30: "]", 0x31: "\\", 0x33: ";", 0x34: "'", 0x35: "`", 0x36: ",", 0x37: ".", 0x38: "/",
             0x49: "Ins", 0x4a: "↖", 0x4b: "⇞", 0x4c: "⌦", 0x4d: "↘", 0x4e: "⇟", 0x4f: "→", 0x50: "←", 0x51: "↓", 0x52: "↑"]
         return names[u] ?? String(format: "0x%02x", u)

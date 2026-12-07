@@ -633,6 +633,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindow.retitle()
         aboutWindow.relocalize()
         installMainMenu()
+        model.relocalizeNotice()
         model.objectWillChange.send()
         syncWindow()
         // The menu is rebuilt on every open (menuNeedsUpdate), so nothing else to redraw.

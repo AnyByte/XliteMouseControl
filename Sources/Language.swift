@@ -82,7 +82,15 @@ func languageSetting() -> String { UserDefaults.standard.string(forKey: "languag
 /// Picks the UI language: nil is "system". Stores the default and reloads the table; the caller redraws.
 func setLang(_ l: Lang?) {
     UserDefaults.standard.set(l?.rawValue ?? "system", forKey: "language")
-    let (resolved, table) = loadLanguage(resolveLang())
+    useLang(loadLanguage(resolveLang()))
+}
+
+/// For the self-tests: the current language of this process only, nothing stored (a killed run leaves the user's
+/// "language" default alone).
+func setLangTransient(_ l: Lang) { useLang(loadLanguage(l)) }
+
+private func useLang(_ loaded: (Lang, [String: String])) {
+    let (resolved, table) = loaded
     langLock.lock()
     currentLang = resolved
     currentTable = table
@@ -99,15 +107,20 @@ func L(_ key: String, _ args: CVarArg...) -> String { localized(key, context: ni
 func L(_ key: String, context: String, _ args: CVarArg...) -> String { localized(key, context: context, args) }
 
 func localized(_ key: String, context: String?, _ args: [CVarArg], language: Lang? = nil) -> String {
-    let (current, table) = state()
-    let l = language ?? current
-    var text = key
-    if l != .en {
-        let t = language == nil || language == current ? table : loadStrings(l)
-        text = t[context.map { key + "##" + $0 } ?? key] ?? key
-    }
-    if args.isEmpty { return text }
-    return String(format: text, arguments: args.map { String(describing: $0) as NSString })
+    let snapshot = state()
+    return formatted(translate(key, context: context, language: language ?? snapshot.0, snapshot) ?? key, args)
+}
+
+/// The table text of `key` (with `context`) in `l`, nil when there is none (English has no table). `snapshot` is the
+/// current language and table, read once by the caller.
+private func translate(_ key: String, context: String?, language l: Lang, _ snapshot: (Lang, [String: String])) -> String? {
+    if l == .en { return nil }
+    let table = l == snapshot.0 ? snapshot.1 : loadStrings(l)
+    return table[context.map { key + "##" + $0 } ?? key]
+}
+
+private func formatted(_ text: String, _ args: [CVarArg]) -> String {
+    args.isEmpty ? text : String(format: text, arguments: args.map { String(describing: $0) as NSString })
 }
 
 // MARK: Plurals
@@ -135,11 +148,14 @@ func pluralForm(_ n: Int, _ l: Lang) -> PluralForm {
 func Lp(_ one: String, _ other: String, count: Int) -> String { localizedPlural(one, other, count: count) }
 
 func localizedPlural(_ one: String, _ other: String, count: Int, language: Lang? = nil) -> String {
-    let l = language ?? lang
+    let snapshot = state()   // the form and the lookup come from the same language and table
+    let l = language ?? snapshot.0
+    func text(_ key: String, _ context: String? = nil) -> String? { translate(key, context: context, language: l, snapshot) }
+    let t: String
     switch pluralForm(count, l) {
-    case .one: return localized(one, context: nil, [count], language: language)
-    case .few:
-        return localized(other, context: "few", [count], language: language)   // a missing text falls back to `other`
-    case .other: return localized(other, context: nil, [count], language: language)
+    case .one: t = text(one) ?? one
+    case .few: t = text(other, "few") ?? text(other) ?? other   // a missing few text falls back to the "many" form
+    case .other: t = text(other) ?? other
     }
+    return formatted(t, [count])
 }

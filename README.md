@@ -84,7 +84,7 @@ as the app reads them, and the end of the log; no serial number.
 | ⚙️ **All profiles** | Polling rate, motion sync, angle snapping, ripple control, debounce, sleep timer, power-saving threshold. |
 | 💡 **Side LED** | Off, steady or breathing, brightness down to barely visible, and an optional mode where the LED colour shows the charge from red to green. The mouse resets brightness after every sleep; the app puts yours back as soon as it wakes up. |
 | ⚡ **Quick settings in the menu** | Profile, DPI and LED effect/brightness right in the menu bar menu, next to the battery and signal quality. |
-| 🌍 **English and Russian** | Follows the system language by default (Russian if the system is Russian, English otherwise); switch it in the menu under Language. |
+| 🌍 **8 languages** | English, 简体中文, 日本語, 한국어, Français, Español, Deutsch and Русский, the languages Pulsar Fusion offers. Follows the system language by default; switch it in the menu under Language. |
 | ⌨️ **CLI** | `--once`, `--settings`, `--profiles`, `--macros`, `--diagnostics` and `--set key=value` for scripts and debugging. |
 
 ## 📦 Install
@@ -118,8 +118,19 @@ Needs the Xcode command line tools (`xcode-select --install`).
 ./install.sh    # build, copy to ~/Applications, start at login via a LaunchAgent
 ```
 
+The code is in `Sources/` (menu bar app and settings windows in `Sources/UI/`), the translations in `Resources/<lang>.lproj/Localizable.strings`
+and `scripts/check-strings.py`, which `build.sh` runs before compiling: it fails the build when a translation is missing,
+unused or has other `%@` placeholders than its English text.
+
 The icon is an Icon Composer file (`icon/AppIcon.icon`); `icon/compile.sh` compiles it
 with Xcode 26+ and the output is committed, so builds do not need a new Xcode.
+
+## 🌐 Translations
+
+English and Russian are written by hand. The other six (简体中文, 日本語, 한국어, Français, Español, Deutsch) are machine
+translations that use Pulsar Fusion's own terms for the mouse settings, so they may read oddly in places. Corrections
+are welcome as pull requests to `Resources/<lang>.lproj/Localizable.strings`: the English text is the key, and the
+build checks the keys and placeholders.
 
 ## ⌨️ Command line
 
@@ -134,7 +145,7 @@ Keys for `--set`: `dpi`, `polling` (125-1000 Hz; 2000, 4000 and 8000 Hz on the 8
 `dongle_led` (`1` connection status, `2` battery warning only; 5403 dongle), `steps` (`active:dpi,dpi,...`) and `button` (`id,type,a1,a2` in hex; type 04, run a macro N times, adds the count: `id,04,lo,hi,count`). Add `--profile N` to
 write per-profile settings (buttons, DPI steps, lift-off, LED) to another profile;
 `--profiles` dumps all profiles. `--restore [--profile N]` writes back what differs from the saved baseline of the connected
-mouse (the first snapshot taken before its first change; a full restore that checks out deletes it), `--diagnostics` prints the report for an issue, and `--model-selftest` checks the model table and the write gate.
+mouse (the first snapshot taken before its first change; a full restore that checks out deletes it), `--diagnostics` prints the report for an issue, `--model-selftest` checks the model table and the write gate, and `--l10n-selftest` the language tables.
 
 ## 🚀 Releases
 

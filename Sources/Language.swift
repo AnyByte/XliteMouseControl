@@ -6,6 +6,22 @@ import Foundation
 /// Resources and what the "language" default stores ("system" or one of these).
 enum Lang: String, CaseIterable { case en, zhHans = "zh-Hans", ja, ko, fr, es, de, ru }
 
+extension Lang {
+    /// The language's own name for the Language menu; never translated.
+    var nativeName: String {
+        switch self {
+        case .en: return "English"
+        case .zhHans: return "简体中文"
+        case .ja: return "日本語"
+        case .ko: return "한국어"
+        case .fr: return "Français"
+        case .es: return "Español"
+        case .de: return "Deutsch"
+        case .ru: return "Русский"
+        }
+    }
+}
+
 /// The decimal comma languages: 0,7 mm. The others write 0.7 mm.
 func usesDecimalComma(_ l: Lang) -> Bool { l == .ru || l == .fr || l == .es || l == .de }
 

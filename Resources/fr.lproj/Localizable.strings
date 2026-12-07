@@ -1,0 +1,235 @@
+/* French. Machine translation with Pulsar Fusion's terms; the English text is the key. "Key##context" separates the same English text used for different things. Corrections welcome. */
+
+
+/* ButtonActions.swift */
+"run %@ times" = "exécuter %@ fois";
+"repeat while held" = "tant que maintenu";
+"toggle repeat" = "mode bascule";
+"Macro" = "Macro";
+"Custom" = "Personnalisé";
+"Space" = "Espace";
+"Left click" = "Clic gauche";
+"Right click" = "Clic droit";
+"Middle click" = "Clic central";
+"Back" = "Retour";
+"Forward" = "Avancer";
+"Double-click" = "Double-clic";
+"Scroll up" = "Défiler vers le haut";
+"Scroll down" = "Défiler vers le bas";
+"Cycle DPI" = "Changer de DPI";
+"DPI up" = "DPI+";
+"DPI down" = "DPI−";
+"Profile+ (next, wraps around)" = "Profil + (suivant, en boucle)";
+"Profile− (previous, wraps around)" = "Profil − (précédent, en boucle)";
+"Play / Pause" = "Lecture / Pause";
+"Next track" = "Piste suivante";
+"Previous track" = "Piste précédente";
+"Volume up" = "Augmenter le volume";
+"Volume down" = "Baisser le volume";
+"Mute" = "Muet";
+"Disabled" = "Désactivé";
+
+/* CLI.swift */
+"Pulsar (unknown model)" = "Pulsar (modèle inconnu)";
+
+/* Diagnostics.swift */
+"s" = "s";
+"min" = "min";
+"mm" = "mm";
+"Hz" = "Hz";
+
+/* Macros.swift */
+"Enter a name" = "Saisissez un nom";
+"Name is longer than %@ characters" = "Le nom dépasse %@ caractères";
+"A macro with this name already exists" = "Une macro portant ce nom existe déjà";
+"Add at least one step" = "Ajoutez au moins une étape";
+"More than %@ steps" = "Plus de %@ étapes";
+"Mouse: %@ button " = "Souris : bouton %@ ";
+"down" = "enfoncé";
+"up" = "relâché";
+"Key " = "Touche ";
+" down##key" = " enfoncée";
+" up##key" = " relâchée";
+"Modifier " = "Modificateur ";
+" down##modifier" = " enfoncé";
+" up##modifier" = " relâché";
+"Delay " = "Délai ";
+"ms" = "ms";
+"Recorded step" = "Étape enregistrée";
+"click" = "clic";
+"scroll" = "défilement";
+"Macro %@ (unreadable)" = "Macro %@ (illisible)";
+"left" = "gauche";
+"right" = "droit";
+"middle" = "central";
+"back" = "précédent";
+"forward" = "suivant";
+
+/* Snapshots.swift */
+"dongle LED: not checked on this connection" = "LED du dongle : non vérifiée sur cette connexion";
+
+/* TrustGate.swift */
+"No dongle or USB mouse found" = "Aucun dongle ni souris USB trouvé";
+"Write to the device failed" = "Échec de l'écriture sur l'appareil";
+"Mouse is asleep" = "La souris est en veille";
+"Mouse did not answer" = "La souris n'a pas répondu";
+"Mouse rejected the value" = "La souris a refusé la valeur";
+"Invalid value" = "Valeur non valide";
+"Macro is too long for the mouse's memory" = "La macro est trop longue pour la mémoire de la souris";
+"The mouse did not take the macro: too long for its memory, or its answer was lost" = "La souris n'a pas pris la macro : trop longue pour sa mémoire, ou sa réponse s'est perdue";
+"The new version did not fit in the mouse's memory next to the old one (or the mouse's answer was lost); the old macro is unchanged" = "La nouvelle version n'a pas tenu dans la mémoire de la souris à côté de l'ancienne (ou la réponse de la souris s'est perdue) ; l'ancienne macro est inchangée";
+"Could not move the buttons to the new version; the buttons and the old macro are as they were" = "Impossible de rattacher les boutons à la nouvelle version ; les boutons et l'ancienne macro sont restés tels quels";
+"Could not move the buttons to the new version or back: both versions of the macro are on the mouse, and both work. Check the buttons" = "Impossible de rattacher les boutons à la nouvelle version, ni de les remettre sur l'ancienne : les deux versions de la macro sont sur la souris et fonctionnent toutes les deux. Vérifiez les boutons";
+"No free macro number on the mouse (an edit briefly needs one more). Delete a macro you do not need, or reassign buttons that still point at a deleted one" = "Aucun numéro de macro libre sur la souris (une modification en demande brièvement un de plus). Supprimez une macro inutile, ou réaffectez les boutons qui pointent encore vers une macro supprimée";
+"This mouse is untested, its settings are view-only. You can allow changes in the Settings window" = "Cette souris n'a pas été testée, ses réglages sont en lecture seule. Vous pouvez autoriser les modifications dans la fenêtre Réglages";
+"This mouse or dongle does not support that" = "Cette souris ou ce dongle ne le prend pas en charge";
+"A different mouse is connected, the change was not written. The settings were re-read" = "Une autre souris est connectée, la modification n'a pas été écrite. Les réglages ont été relus";
+"Could not save a backup of the settings; nothing was changed" = "Impossible d'enregistrer une sauvegarde des réglages ; rien n'a été modifié";
+"Saving failed, and an unfinished copy (#%@) may be left on the mouse: it is not bound to anything; if the list shows it, delete it. The other macros and the buttons are unchanged" = "L'enregistrement a échoué et une copie inachevée (n° %@) est peut-être restée sur la souris : elle n'est associée à aucun bouton ; si la liste l'affiche, supprimez-la. Les autres macros et les boutons sont inchangés";
+
+/* UI/AboutWindow.swift */
+"Diagnostics copied" = "Diagnostic copié";
+"Diagnostics copied: paste it into the issue" = "Diagnostic copié : collez-le dans l'issue";
+"dongle " = "dongle ";
+"cable " = "câble ";
+"Connected: " = "Connecté : ";
+"Version " = "Version ";
+"Copy diagnostics" = "Copier le diagnostic";
+"Report an issue" = "Signaler un problème";
+"MIT License" = "Licence MIT";
+"Not affiliated with Pulsar Gaming Gears." = "Non affilié à Pulsar Gaming Gears.";
+"About" = "À propos";
+
+/* UI/MacrosSheet.swift */
+"Delete this macro?" = "Supprimer cette macro ?";
+"Delete" = "Supprimer";
+"Cancel" = "Annuler";
+"Macro \"%@\" will be removed from the mouse, and buttons using it go back to their normal action on all profiles." = "La macro \"%@\" sera supprimée de la souris, et les boutons qui l'utilisent retrouveront leur action normale dans tous les profils.";
+"Macros" = "Macros";
+"New macro" = "Nouvelle macro";
+"Done" = "Terminé";
+"Macros on untested mice are view-only for now" = "Les macros des souris non testées sont pour l'instant en lecture seule";
+"Retry" = "Réessayer";
+"No macros on the mouse" = "Aucune macro sur la souris";
+"Reading the mouse…" = "Lecture de la souris…";
+"#%@ · " = "n° %@ · ";
+"%@ steps" = "%@ étapes";
+"Edit" = "Modifier";
+"Name" = "Nom";
+"For example, scroll" = "Par exemple : défilement";
+"%1$@ / %2$@ steps" = "%1$@ / %2$@ étapes";
+"Repeat selection" = "Répéter la sélection";
+"Press a key or shortcut (Esc cancels)…" = "Appuyez sur une touche ou un raccourci (Échap pour annuler)…";
+"Save to mouse" = "Enregistrer sur la souris";
+"Delay" = "Délai";
+"Key press…" = "Appui sur une touche…";
+"Key down…" = "Touche enfoncée…";
+"Key up…" = "Touche relâchée…";
+"Mouse click" = "Clic de souris";
+"Mouse button down" = "Bouton de souris enfoncé";
+"Mouse button up" = "Bouton de souris relâché";
+"Add step" = "Ajouter une étape";
+"↑ Scroll" = "↑ Défilement";
+"↓ Scroll" = "↓ Défilement";
+"Move up" = "Monter";
+"Move down" = "Descendre";
+"Duplicate" = "Dupliquer";
+"Delete steps" = "Supprimer les étapes";
+"At most %@ steps" = "%@ étapes au maximum";
+"This key cannot be recorded" = "Cette touche ne peut pas être enregistrée";
+"Settings" = "Réglages";
+
+/* UI/MenuBarApp.swift */
+"Mouse" = "Souris";
+"About XliteMouseControl" = "À propos de XliteMouseControl";
+"Quit" = "Quitter";
+"Edit##menu" = "Édition";
+"Cut" = "Couper";
+"Copy" = "Copier";
+"Paste" = "Coller";
+"Select All" = "Tout sélectionner";
+"Window" = "Fenêtre";
+"Close" = "Fermer";
+"USB cable" = "Câble USB";
+"Signal" = "Signal";
+"Updated just now" = "Mis à jour à l'instant";
+"Updated" = "Mis à jour";
+"Connection: USB cable" = "Connexion : câble USB";
+"Signal: no data" = "Signal : aucune donnée";
+"Signal##menu" = "Signal";
+"Could not apply the setting: " = "Impossible d'appliquer le réglage : ";
+"Move the mouse and try again" = "Bougez la souris et réessayez";
+", charging" = ", en charge";
+"Applying…" = "Application…";
+"View-only: untested mouse" = "Lecture seule : souris non testée";
+"Profile" = "Profil";
+"stage" = "étape";
+"Custom…" = "Personnalisé…";
+"Off##menu" = "Éteinte";
+"Steady" = "Fixe";
+"Breathing" = "Respiration";
+"LED" = "LED";
+"Minimum" = "Minimum";
+"Brightness" = "Luminosité";
+"Settings not read" = "Réglages non lus";
+"Settings…" = "Réglages…";
+"Refresh" = "Actualiser";
+"System" = "Système";
+"Language" = "Langue";
+"%1$@ to %2$@, step %3$@" = "De %1$@ à %2$@, par pas de %3$@";
+"Apply" = "Appliquer";
+
+/* UI/SettingsModel.swift */
+"no saved settings" = "aucun réglage enregistré";
+" #%@" = " n° %@";
+"This key cannot be assigned" = "Cette touche ne peut pas être attribuée";
+"Saved, but the old copy (#%@) could not be deleted: it is not bound to anything and can be deleted from the list." = "Enregistré, mais l'ancienne copie (n° %@) n'a pas pu être supprimée : elle n'est associée à aucun bouton et peut être supprimée depuis la liste.";
+
+/* UI/SettingsViews.swift */
+"Details" = "Détails";
+"Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"." = "Fusion utilise les mêmes commandes, mais une modification peut tout de même mal tourner. L'app enregistre d'abord vos réglages actuels, que vous pouvez restaurer avec \"Restaurer les réglages\".";
+"Works for you? Send diagnostics from the About window." = "Ça fonctionne ? Envoyez le diagnostic depuis la fenêtre À propos.";
+"%@ hasn't been tested with this app yet: settings are view-only." = "%@ n'a pas encore été testé avec cette app : les réglages sont en lecture seule.";
+"I understand the risks, allow changes" = "Risques compris, autoriser les modifications";
+"Unknown mouse model, settings are view-only" = "Modèle de souris inconnu, réglages en lecture seule";
+"charging" = "en charge";
+"Untested mouse: send diagnostics from About" = "Souris non testée : diagnostic à envoyer depuis À propos";
+"Make active" = "Activer";
+"Restore saved settings" = "Restaurer les réglages";
+"Still differs: " = "Non restauré : ";
+"Settings restored" = "Réglages restaurés";
+"Macros…" = "Macros…";
+"Active profile" = "Profil actif";
+"Buttons" = "Boutons";
+"Left button" = "Bouton gauche";
+"Right button" = "Bouton droit";
+"Fixed" = "Fixe";
+"Keyboard shortcut" = "Raccourci clavier";
+"run N times…" = "exécuter N fois…";
+"Press a shortcut…" = "Appuyez sur un raccourci…";
+"Not set" = "Non défini";
+"Record…" = "Enregistrer…";
+"Times per press" = "Fois par appui";
+"Assign" = "Attribuer";
+"DPI steps" = "Étapes DPI";
+"Make this step active" = "Activer cette étape";
+"Step" = "Étape";
+"Remove step" = "Supprimer l'étape";
+"Add step##dpi" = "Ajouter une étape";
+"Lift-off distance" = "Décollage (LOD)";
+"Off" = "Éteint";
+"Colour shows charge" = "La couleur indique la charge";
+"For the active profile" = "Pour le profil actif";
+"All profiles" = "Tous les profils";
+"Polling rate" = "Taux d'interrogation";
+"Dongle LED" = "LED du dongle";
+"Connection status" = "État de la connexion";
+"Battery warning only" = "Alerte de batterie uniquement";
+"Sleep after" = "Veille après";
+"Power saving at" = "Économie d'énergie";
+"Wheel click" = "Clic de la molette";
+"Side rear" = "Côté arrière";
+"Side front" = "Côté avant";
+"Right side rear" = "Côté droit arrière";
+"Right side front" = "Côté droit avant";
+"DPI button" = "Bouton DPI";

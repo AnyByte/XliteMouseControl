@@ -541,11 +541,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshItem.target = self
         menu.addItem(refreshItem)
         let langMenu = NSMenu()
-        for (code, title) in [("system", L("System")), ("en", "English"), ("ru", "Русский")] {
+        let chosen = UserDefaults.standard.string(forKey: "language").flatMap { Lang(rawValue: $0) }?.rawValue ?? "system"
+        for (code, title) in [("system", L("System"))] + Lang.allCases.map({ ($0.rawValue, $0.nativeName) }) {
             let i = NSMenuItem(title: title, action: #selector(pickLanguage(_:)), keyEquivalent: "")
             i.target = self
             i.representedObject = code
-            i.state = (UserDefaults.standard.string(forKey: "language") ?? "system") == code ? .on : .off
+            i.state = chosen == code ? .on : .off
             langMenu.addItem(i)
         }
         let langItem = NSMenuItem(title: L("Language"), action: nil, keyEquivalent: "")

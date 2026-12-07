@@ -352,6 +352,7 @@ struct SettingsView: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .fixedSize()
+                .id(lang.rawValue)   // a menu Picker keeps the old language in its selected title until it is rebuilt
             }
             if sel == "key" {
                 HStack(spacing: 10) {
@@ -427,7 +428,7 @@ struct SettingsView: View {
                 Row(label: L("Lift-off distance")) {
                     Picker("", selection: m.profileValue(\.lodTenths, 10, key: "lod", { Change.lod($0) })) {
                         ForEach(m.liftOffOptions(current: s.lodTenths), id: \.self) { Text(fmtLOD($0)).tag($0) }
-                    }.labelsHidden().pickerStyle(.menu).fixedSize()
+                    }.labelsHidden().pickerStyle(.menu).fixedSize().id(lang.rawValue)
                 }
             }
         }
@@ -453,7 +454,7 @@ struct SettingsView: View {
             Text(L("LED")).font(.headline)
             Picker("", selection: effect) {
                 ForEach(0..<3, id: \.self) { Text(names[$0]).tag(UInt8($0)) }
-            }.labelsHidden().pickerStyle(.segmented).fixedSize()
+            }.labelsHidden().pickerStyle(.segmented).fixedSize().id(lang.rawValue)
             if s.ledEffect != 0 {
                 Text(L("Brightness"))
                 Slider(value: brightness, in: 0...100).frame(minWidth: 120)
@@ -484,7 +485,7 @@ struct SettingsView: View {
                 Row(label: L("Polling rate")) {
                     Picker("", selection: m.globalValue(\.polling, key: "polling", { Change.polling($0) })) {
                         ForEach(m.link.map { pollingChoices($0, current: g.polling) } ?? pollingRates(for: nil).map { $0.code }, id: \.self) { Text(fmtPolling($0)).tag($0) }
-                    }.labelsHidden().pickerStyle(.menu).fixedSize()
+                    }.labelsHidden().pickerStyle(.menu).fixedSize().id(lang.rawValue)
                 }
                 Divider()
                 if m.link?.dongle == .k8LED, let led = g.dongleLED {
@@ -496,7 +497,7 @@ struct SettingsView: View {
                             ForEach(menuList([1, 2], Int(led)), id: \.self) { v in
                                 Text(v == 1 ? L("Connection status") : v == 2 ? L("Battery warning only") : String(format: "0x%02x", v)).tag(UInt8(v))
                             }
-                        }.labelsHidden().pickerStyle(.menu).fixedSize()
+                        }.labelsHidden().pickerStyle(.menu).fixedSize().id(lang.rawValue)
                     }
                     Divider()
                 }
@@ -509,20 +510,20 @@ struct SettingsView: View {
                 Row(label: "Debounce") {
                     Picker("", selection: m.globalValue(\.debounce, key: "debounce", { Change.debounce($0) })) {
                         ForEach(menuList(debounceChoices(m.link), Int(g.debounce)), id: \.self) { Text("\($0) \(L("ms"))").tag(UInt8($0)) }
-                    }.labelsHidden().pickerStyle(.menu).fixedSize()
+                    }.labelsHidden().pickerStyle(.menu).fixedSize().id(lang.rawValue)
                 }
                 if m.link?.hasBattery ?? true {
                 Divider()
                 Row(label: L("Sleep after")) {
                     Picker("", selection: m.globalValue(\.sleepSeconds, key: "sleep", { Change.sleep($0) })) {
                         ForEach(menuList([30, 60, 120, 180, 300, 600, 900], g.sleepSeconds), id: \.self) { Text(fmtSleep($0)).tag($0) }
-                    }.labelsHidden().pickerStyle(.menu).fixedSize()
+                    }.labelsHidden().pickerStyle(.menu).fixedSize().id(lang.rawValue)
                 }
                 Divider()
                 Row(label: L("Power saving at")) {
                     Picker("", selection: m.globalValue(\.lowPower, key: "lowpower", { Change.lowPower($0) })) {
                         ForEach(menuList([5, 10, 15, 20, 25, 30], Int(g.lowPower)), id: \.self) { Text("\($0) %").tag(UInt8($0)) }
-                    }.labelsHidden().pickerStyle(.menu).fixedSize()
+                    }.labelsHidden().pickerStyle(.menu).fixedSize().id(lang.rawValue)
                 }
                 }
             }

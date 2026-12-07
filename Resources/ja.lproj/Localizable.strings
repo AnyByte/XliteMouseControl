@@ -1,0 +1,235 @@
+/* Japanese. Machine translation with Pulsar Fusion's terms; the English text is the key. "Key##context" separates the same English text used for different things. Corrections welcome. */
+
+
+/* ButtonActions.swift */
+"run %@ times" = "%@ 回実行";
+"repeat while held" = "押している間繰り返す";
+"toggle repeat" = "繰り返しの切り替え";
+"Macro" = "マクロ";
+"Custom" = "カスタム";
+"Space" = "スペース";
+"Left click" = "左クリック";
+"Right click" = "右クリック";
+"Middle click" = "ホイールクリック";
+"Back" = "戻る";
+"Forward" = "進む";
+"Double-click" = "ダブルクリック";
+"Scroll up" = "スクロールアップ";
+"Scroll down" = "スクロールダウン";
+"Cycle DPI" = "DPIループ";
+"DPI up" = "DPI+";
+"DPI down" = "DPI−";
+"Profile+ (next, wraps around)" = "プロファイル+（次へ、循環）";
+"Profile− (previous, wraps around)" = "プロファイル−（前へ、循環）";
+"Play / Pause" = "再生 / 一時停止";
+"Next track" = "次の曲";
+"Previous track" = "前の曲";
+"Volume up" = "ボリュームアップ";
+"Volume down" = "ボリュームダウン";
+"Mute" = "ミュート";
+"Disabled" = "無効";
+
+/* CLI.swift */
+"Pulsar (unknown model)" = "Pulsar（不明なモデル）";
+
+/* Diagnostics.swift */
+"s" = "秒";
+"min" = "分";
+"mm" = "mm";
+"Hz" = "Hz";
+
+/* Macros.swift */
+"Enter a name" = "名前を入力してください";
+"Name is longer than %@ characters" = "名前が %@ 文字を超えています";
+"A macro with this name already exists" = "同じ名前のマクロが既にあります";
+"Add at least one step" = "少なくとも1つのステップを追加してください";
+"More than %@ steps" = "%@ ステップを超えています";
+"Mouse: %@ button " = "マウス: %@ボタン ";
+"down" = "ダウン";
+"up" = "アップ";
+"Key " = "キー ";
+" down##key" = " ダウン";
+" up##key" = " アップ";
+"Modifier " = "補助キー ";
+" down##modifier" = " ダウン";
+" up##modifier" = " アップ";
+"Delay " = "遅延 ";
+"ms" = "ms";
+"Recorded step" = "記録されたステップ";
+"click" = "クリック";
+"scroll" = "スクロール";
+"Macro %@ (unreadable)" = "マクロ %@（読み取り不可）";
+"left" = "左";
+"right" = "右";
+"middle" = "中";
+"back" = "戻る";
+"forward" = "進む";
+
+/* Snapshots.swift */
+"dongle LED: not checked on this connection" = "ドングルのLED: この接続では確認していません";
+
+/* TrustGate.swift */
+"No dongle or USB mouse found" = "ドングルまたは USB マウスが見つかりません";
+"Write to the device failed" = "デバイスへの書き込みに失敗しました";
+"Mouse is asleep" = "マウスはスリープ中です";
+"Mouse did not answer" = "マウスが応答しません";
+"Mouse rejected the value" = "マウスが値を受け付けませんでした";
+"Invalid value" = "無効な値です";
+"Macro is too long for the mouse's memory" = "マクロがマウスのメモリに収まりません";
+"The mouse did not take the macro: too long for its memory, or its answer was lost" = "マウスがマクロを受け付けませんでした。メモリに収まらないか、応答が失われました";
+"The new version did not fit in the mouse's memory next to the old one (or the mouse's answer was lost); the old macro is unchanged" = "新しいバージョンを古いバージョンと並べてマウスのメモリに保存できませんでした（またはマウスの応答が失われました）。古いマクロは変更されていません";
+"Could not move the buttons to the new version; the buttons and the old macro are as they were" = "ボタンを新しいバージョンに切り替えられませんでした。ボタンと古いマクロは元のままです";
+"Could not move the buttons to the new version or back: both versions of the macro are on the mouse, and both work. Check the buttons" = "ボタンを新しいバージョンにも元にも切り替えられませんでした。マウスには両方のバージョンのマクロが残っており、どちらも動作します。ボタンを確認してください";
+"No free macro number on the mouse (an edit briefly needs one more). Delete a macro you do not need, or reassign buttons that still point at a deleted one" = "マウスに空いているマクロ番号がありません（編集中は一時的にもう1つ必要です）。不要なマクロを削除するか、削除済みのマクロを指しているボタンを割り当て直してください";
+"This mouse is untested, its settings are view-only. You can allow changes in the Settings window" = "このマウスは未検証のため、設定は閲覧のみです。「設定」ウインドウで変更を許可できます";
+"This mouse or dongle does not support that" = "このマウスまたはドングルは対応していません";
+"A different mouse is connected, the change was not written. The settings were re-read" = "別のマウスが接続されているため、変更は書き込まれませんでした。設定を再読み込みしました";
+"Could not save a backup of the settings; nothing was changed" = "設定のバックアップを保存できませんでした。何も変更されていません";
+"Saving failed, and an unfinished copy (#%@) may be left on the mouse: it is not bound to anything; if the list shows it, delete it. The other macros and the buttons are unchanged" = "保存に失敗しました。マウスに未完成のコピー（#%@）が残っている可能性があります。どのボタンにも割り当てられていないので、一覧に表示されていれば削除してください。ほかのマクロとボタンは変更されていません";
+
+/* UI/AboutWindow.swift */
+"Diagnostics copied" = "診断情報をコピーしました";
+"Diagnostics copied: paste it into the issue" = "診断情報をコピーしました。issue に貼り付けてください";
+"dongle " = "ドングル ";
+"cable " = "ケーブル ";
+"Connected: " = "接続中: ";
+"Version " = "バージョン ";
+"Copy diagnostics" = "診断情報をコピー";
+"Report an issue" = "問題を報告";
+"MIT License" = "MIT ライセンス";
+"Not affiliated with Pulsar Gaming Gears." = "Pulsar Gaming Gears とは無関係です。";
+"About" = "このアプリについて";
+
+/* UI/MacrosSheet.swift */
+"Delete this macro?" = "このマクロを削除しますか？";
+"Delete" = "削除";
+"Cancel" = "キャンセル";
+"Macro \"%@\" will be removed from the mouse, and buttons using it go back to their normal action on all profiles." = "マクロ「%@」はマウスから削除され、このマクロを使っているボタンはすべてのプロファイルで通常の動作に戻ります。";
+"Macros" = "マクロ";
+"New macro" = "新規マクロ";
+"Done" = "完了";
+"Macros on untested mice are view-only for now" = "未検証のマウスのマクロは現在のところ閲覧のみです";
+"Retry" = "再試行";
+"No macros on the mouse" = "マウスにマクロはありません";
+"Reading the mouse…" = "マウスを読み込み中…";
+"#%@ · " = "#%@ · ";
+"%@ steps" = "%@ ステップ";
+"Edit" = "編集";
+"Name" = "名前";
+"For example, scroll" = "例: スクロール";
+"%1$@ / %2$@ steps" = "%1$@ / %2$@ ステップ";
+"Repeat selection" = "選択範囲を繰り返す";
+"Press a key or shortcut (Esc cancels)…" = "キーまたはショートカットを押してください（Esc でキャンセル）…";
+"Save to mouse" = "マウスに保存";
+"Delay" = "遅延";
+"Key press…" = "キー入力…";
+"Key down…" = "キーダウン…";
+"Key up…" = "キーアップ…";
+"Mouse click" = "マウスクリック";
+"Mouse button down" = "マウスボタンダウン";
+"Mouse button up" = "マウスボタンアップ";
+"Add step" = "ステップを追加";
+"↑ Scroll" = "↑ スクロール";
+"↓ Scroll" = "↓ スクロール";
+"Move up" = "上へ移動";
+"Move down" = "下へ移動";
+"Duplicate" = "複製";
+"Delete steps" = "ステップを削除";
+"At most %@ steps" = "最大 %@ ステップまで";
+"This key cannot be recorded" = "このキーは記録できません";
+"Settings" = "設定";
+
+/* UI/MenuBarApp.swift */
+"Mouse" = "マウス";
+"About XliteMouseControl" = "XliteMouseControl について";
+"Quit" = "終了";
+"Edit##menu" = "編集";
+"Cut" = "カット";
+"Copy" = "コピー";
+"Paste" = "ペースト";
+"Select All" = "すべてを選択";
+"Window" = "ウインドウ";
+"Close" = "閉じる";
+"USB cable" = "USB ケーブル";
+"Signal" = "シグナル";
+"Updated just now" = "たった今更新";
+"Updated" = "更新";
+"Connection: USB cable" = "接続: USB ケーブル";
+"Signal: no data" = "シグナル: データなし";
+"Signal##menu" = "シグナル";
+"Could not apply the setting: " = "設定を適用できませんでした: ";
+"Move the mouse and try again" = "マウスを動かしてもう一度お試しください";
+", charging" = "、充電中";
+"Applying…" = "適用中…";
+"View-only: untested mouse" = "閲覧のみ: 未検証のマウス";
+"Profile" = "プロファイル";
+"stage" = "ステージ";
+"Custom…" = "カスタム…";
+"Off##menu" = "オフ";
+"Steady" = "点灯";
+"Breathing" = "ブリージング";
+"LED" = "LED";
+"Minimum" = "最小";
+"Brightness" = "明るさ";
+"Settings not read" = "設定を読み込めませんでした";
+"Settings…" = "設定…";
+"Refresh" = "更新";
+"System" = "システム";
+"Language" = "言語";
+"%1$@ to %2$@, step %3$@" = "%1$@ から %2$@ まで、%3$@ 刻み";
+"Apply" = "適用";
+
+/* UI/SettingsModel.swift */
+"no saved settings" = "保存済みの設定がありません";
+" #%@" = " #%@";
+"This key cannot be assigned" = "このキーは割り当てられません";
+"Saved, but the old copy (#%@) could not be deleted: it is not bound to anything and can be deleted from the list." = "保存しましたが、古いコピー（#%@）を削除できませんでした。どのボタンにも割り当てられていないため、一覧から削除できます。";
+
+/* UI/SettingsViews.swift */
+"Details" = "詳細";
+"Fusion uses the same commands, but a change could still go wrong. The app saves your current settings first, so you can restore them with \"Restore saved settings\"." = "Fusion は同じコマンドを使いますが、変更がうまくいかない可能性は残ります。アプリは最初に現在の設定を保存するので、「保存した設定を復元」で元に戻せます。";
+"Works for you? Send diagnostics from the About window." = "問題なく動作しましたか？「このアプリについて」ウインドウから診断情報を送ってください。";
+"%@ hasn't been tested with this app yet: settings are view-only." = "%@ はこのアプリでまだテストされていません。設定は閲覧のみです。";
+"I understand the risks, allow changes" = "リスクを理解したうえで変更を許可する";
+"Unknown mouse model, settings are view-only" = "不明なマウスモデルのため、設定は閲覧のみです";
+"charging" = "充電中";
+"Untested mouse: send diagnostics from About" = "未検証のマウス: 「このアプリについて」から診断情報を送信";
+"Make active" = "有効にする";
+"Restore saved settings" = "保存した設定を復元";
+"Still differs: " = "戻らなかった項目: ";
+"Settings restored" = "設定を復元しました";
+"Macros…" = "マクロ…";
+"Active profile" = "現在のプロファイル";
+"Buttons" = "ボタン";
+"Left button" = "左ボタン";
+"Right button" = "右ボタン";
+"Fixed" = "固定";
+"Keyboard shortcut" = "キーボードショートカット";
+"run N times…" = "N 回実行…";
+"Press a shortcut…" = "ショートカットを押してください…";
+"Not set" = "未設定";
+"Record…" = "記録…";
+"Times per press" = "1回押すごとの回数";
+"Assign" = "割り当て";
+"DPI steps" = "DPI ステージ";
+"Make this step active" = "このステージを有効にする";
+"Step" = "ステージ";
+"Remove step" = "ステージを削除";
+"Add step##dpi" = "ステージを追加";
+"Lift-off distance" = "リフトオフ距離";
+"Off" = "オフ";
+"Colour shows charge" = "色でバッテリー残量を表示";
+"For the active profile" = "現在のプロファイルに適用";
+"All profiles" = "すべてのプロファイル";
+"Polling rate" = "ポーリングレート";
+"Dongle LED" = "ドングルのLED";
+"Connection status" = "接続ステータス";
+"Battery warning only" = "バッテリー警告のみ";
+"Sleep after" = "スリープまでの時間";
+"Power saving at" = "低電力モード開始";
+"Wheel click" = "ホイールクリック";
+"Side rear" = "サイド（後）";
+"Side front" = "サイド（前）";
+"Right side rear" = "右サイド（後）";
+"Right side front" = "右サイド（前）";
+"DPI button" = "DPIボタン";
